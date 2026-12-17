@@ -6,12 +6,14 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ![Screenshots: bosses and power-ups](RebellionFighter/docs/screenshots_bosses.png)
 
+![Screenshots: Old Republic era](RebellionFighter/docs/screenshots_old_republic.png)
+
 ## Features
 
-- Two wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada) and **Age of the Empire** (rebel fighter vs. imperial squadrons), each with its own ships, laser colours and music
-- A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought) with three attack phases, escorts and a chain-explosion death
+- Three wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada), **Age of the Empire** (rebel fighter vs. imperial squadrons) and **The Old Republic** (Jedi starfighter vs. Sith fleet), each with its own ships, laser colours, music and boss
+- A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought, Sith warship) with three attack phases, escorts and a chain-explosion death
 - Power-ups dropped by enemies: shield (absorbs 3 hits), triple laser, hull repair
-- Three locations per war (desert, ocean and lava worlds; ice planet, ringed gas giant, imperial moon) with hyperspace jumps between them every three waves
+- Three locations per war (desert, ocean and lava worlds; ice planet, ringed gas giant, imperial moon; jungle temple world, crystal world, Sith tomb world) with hyperspace jumps between them every three waves
 - Opening story crawl drawn in perspective (`SDL_RenderGeometry`)
 - Main menu, pause, game over screen and a saved high score
 - Smooth ship movement with acceleration and a fake 3D roll when strafing
@@ -97,7 +99,7 @@ RebellionFighter/
 │   ├── audio.c       music, sound effects, radio voice lines (SDL2_mixer)
 │   ├── text.c        text drawing, neon glow text
 │   ├── screens.c     intro crawl, menu, war selection, pause, game over
-│   ├── era.c         the two wars: sides, ships, lasers, music, locations
+│   ├── era.c         the three wars: sides, ships, lasers, music, bosses, locations
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
 │   ├── player.c      player ship
 │   ├── enemies.c     enemy types and their behaviour

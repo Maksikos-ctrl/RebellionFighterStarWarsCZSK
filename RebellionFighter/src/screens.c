@@ -227,8 +227,11 @@ void era_select_update(App *app, float dt)
     era_t += dt;
     starfield_update(dt, 1.0f);
     particles_update(dt);
-    if (input_pressed(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A) ||
-        input_pressed(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D)) {
+    if (input_pressed(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A)) {
+        app->era = (app->era + ERA_COUNT - 1) % ERA_COUNT;
+        audio_play(SFX_MENU_MOVE);
+    }
+    if (input_pressed(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D)) {
         app->era = (app->era + 1) % ERA_COUNT;
         audio_play(SFX_MENU_MOVE);
     }
@@ -250,11 +253,14 @@ static void draw_ship_fit(App *app, SDL_Texture *t, float cx, float cy, float w)
     SDL_RenderCopy(app->renderer, t, NULL, &dst);
 }
 
+#define CARD_W 380
+#define CARD_GAP 30
+
 static void draw_era_card(App *app, int index, int x, bool selected)
 {
     SDL_Renderer *r = app->renderer;
     const Era *era = &ERAS[index];
-    const int w = 540, h = 500, y = 140;
+    const int w = CARD_W, h = 500, y = 130;
     float pulse = 0.6f + 0.4f * SDL_sinf(era_t * 4);
 
     /* Card background shows the era's first planet. */
@@ -265,7 +271,7 @@ static void draw_era_card(App *app, int index, int x, bool selected)
     SDL_SetTextureColorMod(neb, 255, 255, 255);
     SDL_Texture *pl = app->assets.planet[era->locations[0].bg];
     SDL_SetTextureAlphaMod(pl, selected ? 255 : 110);
-    SDL_Rect prect = {x + w - 260, y + 40, 300, 300};
+    SDL_Rect prect = {x + w - 200, y + 50, 260, 260};
     SDL_RenderSetClipRect(r, &card);
     SDL_RenderCopy(r, pl, NULL, &prect);
     SDL_RenderSetClipRect(r, NULL);
@@ -298,15 +304,15 @@ static void draw_era_card(App *app, int index, int x, bool selected)
 
     /* Your ship vs. their ships. */
     float bob = selected ? SDL_sinf(era_t * 2) * 6 : 0;
-    player_draw_ship(app, app->assets.ships[era->player_ship], era->engine, x + 130, y + 230 + bob, 0,
-                     1.3f, selected ? 255 : 140);
-    text_draw(r, app->assets.font_small, "VS", cx - 20, y + 215, text, ALIGN_CENTER);
+    player_draw_ship(app, app->assets.ships[era->player_ship], era->engine, x + 90, y + 220 + bob, 0,
+                     1.1f, selected ? 255 : 140);
+    text_draw(r, app->assets.font_small, "VS", x + 170, y + 205, text, ALIGN_CENTER);
     SDL_Texture *e1 = app->assets.ships[era->enemy_ship[ENEMY_DIVER]];
     SDL_Texture *e2 = app->assets.ships[era->enemy_ship[ENEMY_BOMBER]];
     SDL_SetTextureAlphaMod(e1, selected ? 255 : 140);
     SDL_SetTextureAlphaMod(e2, selected ? 255 : 140);
-    draw_ship_fit(app, e1, x + 330, y + 180 - bob, 100);
-    draw_ship_fit(app, e2, x + 430, y + 270 + bob, 150);
+    draw_ship_fit(app, e1, x + 250, y + 170 - bob, 85);
+    draw_ship_fit(app, e2, x + 290, y + 265 + bob, 125);
     SDL_SetTextureAlphaMod(e1, 255);
     SDL_SetTextureAlphaMod(e2, 255);
 
@@ -314,7 +320,7 @@ static void draw_era_card(App *app, int index, int x, bool selected)
     for (int i = 0; i < LOCATIONS_PER_ERA; i++) {
         char buf[96];
         snprintf(buf, sizeof buf, "%d.  %s", i + 1, era->locations[i].name);
-        text_draw(r, app->assets.font_small, buf, x + 60, y + 385 + i * 32, gold, ALIGN_LEFT);
+        text_draw(r, app->assets.font_small, buf, x + 30, y + 385 + i * 32, gold, ALIGN_LEFT);
     }
 }
 
@@ -324,8 +330,9 @@ void era_select_render(App *app)
     starfield_render(app, 0, 0);
     text_draw_glow(r, app->assets.font_medium, "CHOOSE YOUR WAR", SCREEN_W / 2, 50, WHITE,
                    (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
+    int total = ERA_COUNT * CARD_W + (ERA_COUNT - 1) * CARD_GAP;
     for (int i = 0; i < ERA_COUNT; i++)
-        draw_era_card(app, i, 70 + i * 600, i == app->era);
+        draw_era_card(app, i, (SCREEN_W - total) / 2 + i * (CARD_W + CARD_GAP), i == app->era);
     text_draw(r, app->assets.font_small, "Left/Right - choose     Enter - launch     Esc - back",
               SCREEN_W / 2, SCREEN_H - 50, GREY, ALIGN_CENTER);
 }

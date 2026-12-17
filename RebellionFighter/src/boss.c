@@ -14,11 +14,10 @@ static void boss_size(const Game *g, SDL_Texture *t, float *w, float *h)
     *h = *w * th / tw;
 }
 
-/* Sprite size without a texture handy: both bosses are drawn with known aspect ratios. */
+/* On-screen height of the boss, from the era's sprite proportions. */
 static float boss_h(const Game *g)
 {
-    return g->era->boss_ship == SHIP_BOSS_CARRIER ? g->era->boss_width * 300.0f / 520.0f
-                                                  : g->era->boss_width * 520.0f / 380.0f;
+    return g->era->boss_width * g->era->boss_aspect;
 }
 
 void boss_start(Game *g)

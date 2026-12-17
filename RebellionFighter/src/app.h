@@ -34,6 +34,11 @@ typedef enum {
     SHIP_IMPERIAL_BOMBER,
     SHIP_BOSS_CARRIER,
     SHIP_BOSS_DREADNOUGHT,
+    SHIP_JEDI_FIGHTER,
+    SHIP_SITH_FIGHTER,
+    SHIP_SITH_GUNSHIP,
+    SHIP_SITH_BOMBER,
+    SHIP_BOSS_SITH_WARSHIP,
     SHIP_COUNT
 } ShipSprite;
 
@@ -44,6 +49,9 @@ typedef enum {
     LOC_ICE,
     LOC_FOREST,
     LOC_IMPERIAL,
+    LOC_JUNGLE,
+    LOC_CRYSTAL,
+    LOC_TOMB,
     LOC_COUNT
 } LocationId;
 

@@ -39,10 +39,13 @@ static const SfxInfo SFX[SFX_COUNT] = {
     [VO_BOSS_REPUBLIC]   = {"audio/vo_boss_republic.ogg", 128},
     [VO_BOSS_EMPIRE]     = {"audio/vo_boss_empire.ogg", 128},
     [VO_BOSS_DOWN]       = {"audio/vo_boss_down.ogg", 128},
+    [VO_START_JEDI]      = {"audio/vo_start_jedi.ogg", 128},
+    [VO_BOSS_SITH]       = {"audio/vo_boss_sith.ogg", 128},
 };
 
 static const char *MUSIC_FILES[MUSIC_COUNT] = {
     NULL, "audio/music_title.ogg", "audio/music_battle_1.ogg", "audio/music_battle_2.ogg",
+    "audio/music_battle_3.ogg",
 };
 
 static bool ok;

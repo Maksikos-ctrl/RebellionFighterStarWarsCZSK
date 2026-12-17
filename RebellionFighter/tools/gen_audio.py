@@ -401,6 +401,14 @@ VOICE_LINES_BOSSES = {
 }
 
 
+# Added with the Old Republic era.
+VOICE_LINES_OLD_REPUBLIC = {
+    "vo_start_jedi": ("Jedi wing, the Sith fleet has crossed into Republic space. Hold them back!",
+                      "en-gb+m4", 40),
+    "vo_boss_sith": ("Sith warship dropping in! Hit its reactor core!", "en-gb+m4", 40),
+}
+
+
 def sfx_powerup():
     parts = []
     for f in (523, 659, 784, 1047):
@@ -500,6 +508,10 @@ def main():
     save_wav(sfx_shield_hit(), "shield_hit.wav", 0.6)
     save_wav(sfx_explosion(4.0, 35), "explosion_boss.wav", 1.0)
     for name, (text, voice, pitch) in VOICE_LINES_BOSSES.items():
+        make_voice(name, text, voice, pitch)
+
+    battle_theme("music_battle_3.ogg", "C3", [(0, "m"), (-4, ""), (-2, ""), (-5, "")], 132, 31)
+    for name, (text, voice, pitch) in VOICE_LINES_OLD_REPUBLIC.items():
         make_voice(name, text, voice, pitch)
 
 

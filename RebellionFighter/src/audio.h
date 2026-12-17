@@ -31,6 +31,8 @@ typedef enum {
     VO_BOSS_REPUBLIC,
     VO_BOSS_EMPIRE,
     VO_BOSS_DOWN,
+    VO_START_JEDI,
+    VO_BOSS_SITH,
     SFX_COUNT
 } Sfx;
 
@@ -39,6 +41,7 @@ typedef enum {
     MUSIC_TITLE,
     MUSIC_BATTLE_1,
     MUSIC_BATTLE_2,
+    MUSIC_BATTLE_3,
     MUSIC_COUNT
 } Music;
 
