@@ -1,56 +1,106 @@
-  
-# ⚔️🤖StarWars Rebellion Fighter🌌⚔
+# ⚔️🤖 StarWars Rebellion Fighter 🌌⚔️
 
-A 2D game developed using SDL library
+A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves of imperial fighters and survive as long as you can.
 
-## Prerequisites
+![Screenshots: opening crawl, main menu, gameplay](RebellionFighter/docs/screenshots.png)
 
-    SDL2
-    SDL2_image
-    SDL2_ttf
+## Features
 
-## Installation
+- Opening story crawl drawn in perspective (`SDL_RenderGeometry`)
+- Main menu, pause, game over screen and a saved high score
+- Smooth ship movement with acceleration and a fake 3D roll when strafing
+- Glowing lasers, particle explosions with sparks and smoke, engine trails
+- Screen shake, hit flashes, red damage flash
+- Parallax starfield over a scrolling nebula background
+- Three enemy types (diver, weaver, gunner) and endless waves that get harder
+- Fixed-timestep game loop: the game runs the same at 60 Hz and 144 Hz
+- Resizable window and fullscreen; the picture scales from 1280×720
 
-    Install the SDL2 library and its dependencies
-    Clone the repository
-    Compile and run the code using a C compiler
+## Controls
 
-## Description
+| Key | Action |
+| --- | --- |
+| Arrows / WASD | Fly |
+| Space (or J) | Fire |
+| Esc / P | Pause |
+| Enter | Select in menus |
+| F1 | Show FPS |
+| F11 | Fullscreen |
 
-    This is a 2D space shooter game, where the player takes control of a rebellion fighter and shoots down enemy spaceships. The game uses SDL2 library for graphics, sound and input handling. The game also uses SDL2_image library for loading and displaying images and SDL2_ttf library for displaying text on the screen.
+## Building
+
+You need a C compiler and the development packages of **SDL2**, **SDL2_image** and **SDL2_ttf**.
+
+### Linux
+
+```sh
+# Debian / Ubuntu
+sudo apt install build-essential pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
+# Fedora: sudo dnf install gcc make pkgconf SDL2-devel SDL2_image-devel SDL2_ttf-devel
+# Arch:   sudo pacman -S base-devel sdl2 sdl2_image sdl2_ttf
+
+cd RebellionFighter
+make run
+```
+
+### macOS
+
+```sh
+brew install pkg-config sdl2 sdl2_image sdl2_ttf
+cd RebellionFighter
+make run
+```
+
+### Windows
+
+With [MSYS2](https://www.msys2.org/) (UCRT64 shell):
+
+```sh
+pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf make \
+          mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-SDL2_image mingw-w64-ucrt-x86_64-SDL2_ttf
+cd RebellionFighter
+make run
+```
+
+Or with Visual Studio and [vcpkg](https://vcpkg.io/):
+
+```sh
+vcpkg install sdl2 sdl2-image sdl2-ttf
+cmake -S RebellionFighter -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+```
+
+CMake works on every platform too and copies `assets/` next to the executable.
+
 ## Code structure
 
-    main() function contains the main game loop, handling the game logic, updating the positions of the objects and rendering the graphics.
-    IMG_Load() function is used to load the game assets such as images and backgrounds.
-    TTF_OpenFont() function is used to load the font for displaying text.
-    SDL_CreateWindow() function is used to create the game window.
-    SDL_CreateRenderer() function is used to create the renderer.
-    SDL_CreateTextureFromSurface() function is used to create textures from surfaces.
-    SDL_RenderCopy() function is used to render the textures on the screen.
-    TTF_RenderText_Solid() function is used to render the text as a solid surface.
+```
+RebellionFighter/
+├── src/
+│   ├── main.c        window, main loop, state switching, high score file
+│   ├── app.h         shared App struct and game states
+│   ├── input.c       keyboard state (held / just pressed)
+│   ├── assets.c      textures, fonts, generated glow sprite
+│   ├── text.c        text drawing, neon glow text
+│   ├── screens.c     intro crawl, menu, pause, game over
+│   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
+│   ├── player.c      player ship
+│   ├── enemies.c     enemy types and their behaviour
+│   ├── bullets.c     lasers
+│   ├── particles.c   explosions, sparks, engine trails
+│   └── starfield.c   parallax background
+├── assets/           images and fonts (sprites/ holds the in-game ships)
+├── Makefile
+└── CMakeLists.txt
+```
 
-## Usage
+## Roadmap
 
-    Use arrow keys to move the rebellion fighter
-    Use the space bar to fire bullets
-    Shoot down enemy spaceships to score points
+- Sound effects and music (SDL2_mixer)
+- Sprite-sheet animations for explosions and ships
+- Power-ups (shield, double laser), boss fights, levels with different backgrounds
+- Gamepad support
 
-## Limitations
+## Legal
 
-    The game has a fixed window size and cannot be resized
-    The game does not have sound effects or music
-    The game does not have different levels or difficulty modes
-
-## Soon will be implemented
-
-    Enemies movement, ability to fire and main menu
-    Add sound effects and background music
-    Add different levels with increasing difficulty
-    Add a scoring system and a high score table
-    Add options to resize the game window
-
-## Contact
-
-For any questions or feedback, please email to maksikos973@gmail.com.
-A 2D game developed using SDL library
-
+This is a non-commercial fan project. Star Wars and related names are trademarks of Lucasfilm Ltd. / Disney; this project is not affiliated with them. Replace the ship images with your own art before publishing the game anywhere.

@@ -1,47 +1,39 @@
-# A simple Makefile for compiling small SDL projects
+# Rebellion Fighter - simple Makefile (Linux / macOS / MSYS2).
+# Needs SDL2, SDL2_image and SDL2_ttf development packages and pkg-config.
+#
+#   make            build ./rebellion-fighter
+#   make run        build and start the game
+#   make debug      build with AddressSanitizer
+#   make clean
 
-# set the compiler
-CC := gcc
+CC      ?= gcc
+TARGET  := rebellion-fighter
+SRC     := $(wildcard src/*.c)
+OBJ     := $(SRC:src/%.c=build/%.o)
 
-# set the compiler flags
-CFLAGS := `sdl2-config --libs --cflags` -ggdb3 -O0 --std=c99 -Wall -lSDL2_image -lm -lSDL2_ttf
-ASAN_FLAGS := -g -fsanitize=address
-# add header files here
-HDRS :=
+PKGS    := sdl2 SDL2_image SDL2_ttf
+CFLAGS  += -std=c99 -Wall -Wextra -O2 $(shell pkg-config --cflags $(PKGS))
+LDLIBS  += $(shell pkg-config --libs $(PKGS)) -lm
 
-# add source files here
-SRCS := main.c bullets.c resources.c init.c font.c hearts.c
+all: $(TARGET)
 
-# generate names of object files
-OBJS := $(SRCS:.c=.o)
+$(TARGET): $(OBJ)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-# name of executable
-EXEC := intro
+build/%.o: src/%.c $(wildcard src/*.h) | build
+	$(CC) $(CFLAGS) -c -o $@ $<
 
-# default recipe
-# all: $(EXEC)
+build:
+	mkdir -p build
 
-# recipe for building the final executable
-$(EXEC): $(OBJS) $(HDRS) Makefile
-	$(CC) -o $@ $(ASAN_FLAGS) $(OBJS) $(CFLAGS)
+run: $(TARGET)
+	./$(TARGET)
 
-# recipe for building object files
-$(OBJS): $(@:.o=.c) $(HDRS) Makefile
-	$(CC) -o $@ $(@:.o=.c) -c $(ASAN_FLAGS) $(CFLAGS)
+debug: CFLAGS += -g -O0 -fsanitize=address,undefined
+debug: LDFLAGS += -fsanitize=address,undefined
+debug: clean $(TARGET)
 
-# recipe to clean the workspace
 clean:
-	rm -f $(EXEC) $(OBJS)
+	rm -rf build $(TARGET)
 
-# .PHONY: all clean
-
-
-
-
-
-
-
-
-
-
-
+.PHONY: all run debug clean

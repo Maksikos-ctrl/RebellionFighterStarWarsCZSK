@@ -1,0 +1,53 @@
+#ifndef APP_H
+#define APP_H
+
+#include <SDL2/SDL.h>
+#include <SDL2/SDL_ttf.h>
+#include <stdbool.h>
+
+#include "input.h"
+
+/* Logical resolution. The window can be resized; SDL scales everything. */
+#define SCREEN_W 1280
+#define SCREEN_H 720
+
+/* Game logic runs at a fixed rate, independent of the monitor refresh rate. */
+#define FIXED_DT (1.0f / 120.0f)
+
+typedef enum {
+    STATE_INTRO,
+    STATE_MENU,
+    STATE_PLAY,
+    STATE_PAUSE,
+    STATE_GAMEOVER,
+    STATE_QUIT
+} GameState;
+
+typedef struct {
+    SDL_Texture *player;
+    SDL_Texture *enemy;
+    SDL_Texture *heart;
+    SDL_Texture *background;
+    SDL_Texture *glow;      /* generated soft radial sprite used for lights */
+    TTF_Font *font_small;
+    TTF_Font *font_medium;
+    TTF_Font *font_big;
+    TTF_Font *font_crawl;
+} Assets;
+
+typedef struct App {
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    Assets assets;
+    Input input;
+    GameState state;
+    float time;       /* seconds since start, advances with FIXED_DT */
+    int fps;
+    bool show_fps;
+    int high_score;
+} App;
+
+/* Switch state; runs the enter hook of the new state. */
+void app_set_state(App *app, GameState state);
+
+#endif

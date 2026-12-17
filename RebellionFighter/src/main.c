@@ -1,0 +1,267 @@
+/*
+ * Rebellion Fighter: a 2D space shooter written in C with SDL2.
+ *
+ * Main loop: events -> fixed-step updates -> render.
+ * Each screen (intro, menu, play, pause, game over) is a state with its own
+ * update and render functions, see screens.c and game.c.
+ */
+#include <stdio.h>
+#include <time.h>
+#include <SDL2/SDL_image.h>
+
+#include "app.h"
+#include "assets.h"
+#include "game.h"
+#include "particles.h"
+#include "screens.h"
+#include "starfield.h"
+#include "text.h"
+
+static Game game;
+
+/* ------------------------------------------------------------ high score */
+
+static void highscore_path(char *out, size_t n)
+{
+    char *pref = SDL_GetPrefPath("RebellionFighter", "RebellionFighter");
+    snprintf(out, n, "%shighscore.txt", pref ? pref : "");
+    SDL_free(pref);
+}
+
+static int highscore_load(void)
+{
+    char path[1024];
+    highscore_path(path, sizeof path);
+    FILE *f = fopen(path, "r");
+    int v = 0;
+    if (f) {
+        if (fscanf(f, "%d", &v) != 1)
+            v = 0;
+        fclose(f);
+    }
+    return v;
+}
+
+static void highscore_save(int v)
+{
+    char path[1024];
+    highscore_path(path, sizeof path);
+    FILE *f = fopen(path, "w");
+    if (f) {
+        fprintf(f, "%d\n", v);
+        fclose(f);
+    }
+}
+
+/* ----------------------------------------------------------------- states */
+
+void app_set_state(App *app, GameState next)
+{
+    GameState prev = app->state;
+    app->state = next;
+    switch (next) {
+    case STATE_INTRO:
+        intro_enter(app);
+        break;
+    case STATE_MENU:
+        menu_enter(app);
+        break;
+    case STATE_PLAY:
+        if (prev != STATE_PAUSE)
+            game_reset(&game);
+        break;
+    case STATE_GAMEOVER:
+        gameover_enter(app, game.score);
+        highscore_save(app->high_score);
+        break;
+    default:
+        break;
+    }
+}
+
+static void update(App *app, float dt)
+{
+    Input *in = &app->input;
+    if (input_pressed(in, SDL_SCANCODE_F1, SDL_SCANCODE_UNKNOWN))
+        app->show_fps = !app->show_fps;
+    if (input_pressed(in, SDL_SCANCODE_F11, SDL_SCANCODE_UNKNOWN)) {
+        bool fs = SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+        SDL_SetWindowFullscreen(app->window, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
+
+    switch (app->state) {
+    case STATE_INTRO:
+        intro_update(app, dt);
+        break;
+    case STATE_MENU:
+        menu_update(app, dt);
+        break;
+    case STATE_PLAY:
+        if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P)) {
+            app_set_state(app, STATE_PAUSE);
+            break;
+        }
+        game_update(app, &game, dt);
+        if (game_finished(&game))
+            app_set_state(app, STATE_GAMEOVER);
+        break;
+    case STATE_PAUSE:
+        pause_update(app, dt);
+        break;
+    case STATE_GAMEOVER:
+        gameover_update(app, &game, dt);
+        break;
+    default:
+        break;
+    }
+}
+
+static void render(App *app)
+{
+    SDL_Renderer *r = app->renderer;
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+
+    switch (app->state) {
+    case STATE_INTRO:    intro_render(app); break;
+    case STATE_MENU:     menu_render(app); break;
+    case STATE_PLAY:     game_render(app, &game); break;
+    case STATE_PAUSE:    pause_render(app, &game); break;
+    case STATE_GAMEOVER: gameover_render(app, &game); break;
+    default: break;
+    }
+
+    if (app->show_fps) {
+        char buf[32];
+        snprintf(buf, sizeof buf, "FPS: %d", app->fps);
+        text_draw(r, app->assets.font_small, buf, 10, SCREEN_H - 28, (SDL_Color){0, 255, 0, 255},
+                  ALIGN_LEFT);
+    }
+    SDL_RenderPresent(r);
+}
+
+/* ------------------------------------------------------------------- main */
+
+static bool init(App *app)
+{
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return false;
+    }
+    if (!(IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG) & IMG_INIT_PNG)) {
+        fprintf(stderr, "IMG_Init: %s\n", IMG_GetError());
+        return false;
+    }
+    if (TTF_Init() != 0) {
+        fprintf(stderr, "TTF_Init: %s\n", TTF_GetError());
+        return false;
+    }
+
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    app->window = SDL_CreateWindow("Star Wars: Rebellion Fighter", SDL_WINDOWPOS_CENTERED,
+                                   SDL_WINDOWPOS_CENTERED, SCREEN_W, SCREEN_H, SDL_WINDOW_RESIZABLE);
+    if (!app->window) {
+        fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+        return false;
+    }
+    app->renderer = SDL_CreateRenderer(app->window, -1,
+                                       SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!app->renderer) /* e.g. no GPU: fall back to the software renderer */
+        app->renderer = SDL_CreateRenderer(app->window, -1, SDL_RENDERER_SOFTWARE);
+    if (!app->renderer) {
+        fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError());
+        return false;
+    }
+    /* Draw at 1280x720 and let SDL scale to any window size. */
+    SDL_RenderSetLogicalSize(app->renderer, SCREEN_W, SCREEN_H);
+    SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
+
+    if (!assets_load(app)) {
+        fprintf(stderr, "Could not load assets. Is the assets folder next to the executable?\n");
+        return false;
+    }
+    return true;
+}
+
+static void shutdown_app(App *app)
+{
+    intro_free();
+    assets_free(&app->assets);
+    if (app->renderer) SDL_DestroyRenderer(app->renderer);
+    if (app->window) SDL_DestroyWindow(app->window);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+}
+
+int main(int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+    static App app;
+    srand((unsigned)time(NULL));
+
+    if (!init(&app)) {
+        shutdown_app(&app);
+        return 1;
+    }
+
+    app.high_score = highscore_load();
+    starfield_init();
+    app_set_state(&app, STATE_INTRO);
+
+    /* Optional: quit automatically after N seconds (used for automated smoke tests). */
+    const char *auto_quit = SDL_getenv("RF_AUTOQUIT");
+    float quit_after = auto_quit ? (float)SDL_atof(auto_quit) : 0;
+
+    Uint64 freq = SDL_GetPerformanceFrequency();
+    Uint64 prev = SDL_GetPerformanceCounter();
+    float acc = 0, fps_timer = 0;
+    int frames = 0;
+
+    while (app.state != STATE_QUIT) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+            input_handle_event(&app.input, &e);
+        if (app.input.quit)
+            break;
+
+        Uint64 now = SDL_GetPerformanceCounter();
+        float frame_dt = (float)(now - prev) / (float)freq;
+        prev = now;
+        if (frame_dt > 0.25f)
+            frame_dt = 0.25f; /* avoid a huge jump after a stall */
+
+        acc += frame_dt;
+        bool first = true;
+        while (acc >= FIXED_DT && app.state != STATE_QUIT) {
+            update(&app, FIXED_DT);
+            if (first) {
+                input_clear_pressed(&app.input); /* key presses count once */
+                first = false;
+            }
+            acc -= FIXED_DT;
+            app.time += FIXED_DT;
+        }
+
+        render(&app);
+
+        frames++;
+        fps_timer += frame_dt;
+        if (fps_timer >= 0.5f) {
+            app.fps = (int)(frames / fps_timer + 0.5f);
+            frames = 0;
+            fps_timer = 0;
+        }
+        if (quit_after > 0 && app.time > quit_after)
+            break;
+    }
+
+    if (app.state == STATE_PLAY || app.state == STATE_PAUSE || app.state == STATE_GAMEOVER) {
+        if (game.score > app.high_score)
+            app.high_score = game.score;
+    }
+    highscore_save(app.high_score);
+    shutdown_app(&app);
+    return 0;
+}
