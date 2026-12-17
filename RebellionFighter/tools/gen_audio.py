@@ -385,6 +385,14 @@ VOICE_LINES = {
 }
 
 
+# Added with the eras update (generated last so older files stay identical).
+VOICE_LINES_ERAS = {
+    "vo_start_republic": ("Republic squadron, the droid armada is breaking through. Hold the line!",
+                          "en-gb+m4", 40),
+    "vo_jump": ("Hyperspace jump complete. New sector, stay sharp.", "en-us+m3", 45),
+}
+
+
 def radio(x):
     """Cockpit radio: band-limited, slightly crunchy, with static and click in/out."""
     x = bandpass(x, 350, 3200, 3)
@@ -456,6 +464,9 @@ def main():
     # Two battle loops with different moods, used by different eras.
     battle_theme("music_battle_1.ogg", "D3", [(0, "m"), (-2, ""), (-4, ""), (-5, "")], 144, 11)
     battle_theme("music_battle_2.ogg", "E3", [(0, "m"), (1, ""), (-2, ""), (-4, "m")], 156, 23)
+
+    for name, (text, voice, pitch) in VOICE_LINES_ERAS.items():
+        make_voice(name, text, voice, pitch)
 
 
 if __name__ == "__main__":

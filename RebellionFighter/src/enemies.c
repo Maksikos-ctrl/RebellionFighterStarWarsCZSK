@@ -2,15 +2,14 @@
 #include "audio.h"
 #include "particles.h"
 #include "util.h"
+#include "era.h"
 
 #define ENEMY_W 110
 #define ENEMY_H 68
 
-/* Per-type look and stats. Real per-faction sprites come with the eras update;
- * for now each type is a tinted, rescaled version of the fighter sprite. */
+/* Per-type size and stats. The sprite and tint come from the current era. */
 typedef struct {
     float scale;
-    Uint8 r, g, b;
     int hp;
     int score;
     int min_wave;   /* first wave where this type can appear */
@@ -18,11 +17,11 @@ typedef struct {
 } EnemyInfo;
 
 static const EnemyInfo INFO[ENEMY_TYPE_COUNT] = {
-    [ENEMY_DIVER]       = {1.00f, 255, 255, 255, 1, 100, 1, 40},
-    [ENEMY_WEAVER]      = {1.00f, 180, 210, 255, 2, 150, 1, 35},
-    [ENEMY_GUNNER]      = {1.25f, 255, 180, 180, 4, 300, 3, 14},
-    [ENEMY_INTERCEPTOR] = {0.80f, 255, 245, 180, 1, 200, 2, 22},
-    [ENEMY_BOMBER]      = {1.60f, 150, 150, 165, 9, 600, 4, 8},
+    [ENEMY_DIVER]       = {1.00f, 1, 100, 1, 40},
+    [ENEMY_WEAVER]      = {1.00f, 2, 150, 1, 35},
+    [ENEMY_GUNNER]      = {1.25f, 4, 300, 3, 14},
+    [ENEMY_INTERCEPTOR] = {0.80f, 1, 200, 2, 22},
+    [ENEMY_BOMBER]      = {1.60f, 9, 600, 4, 8},
 };
 
 int enemy_score(EnemyType type)
@@ -111,19 +110,17 @@ void enemy_spawn(Game *g)
     }
 }
 
-static void muzzle(float x, float y, bool heavy)
+static void muzzle(const Game *g, float x, float y, bool heavy)
 {
-    if (heavy)
-        particles_sparks(x, y, 255, 150, 40);
-    else
-        particles_sparks(x, y, 90, 255, 110);
+    SDL_Color c = heavy ? g->era->heavy_laser : g->era->enemy_laser;
+    particles_sparks(x, y, c.r, c.g, c.b);
 }
 
 static void fire(Game *g, Enemy *e, float vx, float vy, float size)
 {
     float y = e->y + ENEMY_H * INFO[e->type].scale * 0.4f;
     bullet_fire(g, e->x, y, vx, vy, size, false);
-    muzzle(e->x, y, size > 1.2f);
+    muzzle(g, e->x, y, size > 1.2f);
 }
 
 static void fire_at_player(Game *g, Enemy *e, float speed, float spread_deg)
@@ -235,13 +232,16 @@ void enemies_update(Game *g, float dt)
 void enemies_render(App *app, const Game *g, float ox, float oy)
 {
     SDL_Renderer *r = app->renderer;
-    SDL_Texture *t = app->assets.enemy;
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const Enemy *e = &g->enemies[i];
         if (!e->active)
             continue;
         const EnemyInfo *info = &INFO[e->type];
+        SDL_Texture *t = app->assets.ships[g->era->enemy_ship[e->type]];
+        SDL_Color tint = g->era->enemy_tint[e->type];
+        int tw, th;
+        SDL_QueryTexture(t, NULL, NULL, &tw, &th);
 
         float roll = 0;
         if (e->type == ENEMY_WEAVER)
@@ -251,13 +251,13 @@ void enemies_render(App *app, const Game *g, float ox, float oy)
         else if (e->type == ENEMY_INTERCEPTOR)
             roll = (float)e->dir * 0.8f;
         float w = ENEMY_W * info->scale * (1.0f - 0.35f * SDL_fabsf(roll));
-        float h = ENEMY_H * info->scale;
+        float h = ENEMY_W * info->scale * th / tw;
         SDL_Rect dst = {(int)(e->x + ox - w / 2), (int)(e->y + oy - h / 2), (int)w, (int)h};
         double angle = roll * -8.0;
         if (e->type == ENEMY_INTERCEPTOR)
             angle = SDL_atan2(e->vy, e->vx) * 180.0 / PI_F - 90.0;
 
-        SDL_SetTextureColorMod(t, info->r, info->g, info->b);
+        SDL_SetTextureColorMod(t, tint.r, tint.g, tint.b);
         SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
         SDL_RenderCopyEx(r, t, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
         SDL_SetTextureColorMod(t, 255, 255, 255);

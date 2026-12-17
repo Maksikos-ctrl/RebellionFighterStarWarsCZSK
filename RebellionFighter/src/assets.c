@@ -54,6 +54,22 @@ static SDL_Texture *make_glow(SDL_Renderer *r)
     return t;
 }
 
+static const char *SHIP_FILES[SHIP_COUNT] = {
+    "sprites/player.png", "sprites/enemy.png", "sprites/republic_fighter.png",
+    "sprites/droid_fighter.png", "sprites/droid_gunship.png", "sprites/droid_bomber.png",
+    "sprites/imperial_bomber.png",
+};
+
+static const char *NEBULA_FILES[LOC_COUNT] = {
+    "locations/neb_desert.jpg", "locations/neb_ocean.jpg", "locations/neb_foundry.jpg",
+    "locations/neb_ice.jpg", "locations/neb_forest.jpg", "locations/neb_imperial.jpg",
+};
+
+static const char *PLANET_FILES[LOC_COUNT] = {
+    "locations/planet_desert.png", "locations/planet_ocean.png", "locations/planet_lava.png",
+    "locations/planet_ice.png", "locations/planet_gasgiant.png", "locations/planet_moon.png",
+};
+
 bool assets_load(App *app)
 {
     char *bp = SDL_GetBasePath();
@@ -63,8 +79,13 @@ bool assets_load(App *app)
     Assets *a = &app->assets;
     SDL_Renderer *r = app->renderer;
 
-    a->player = load_texture(r, "sprites/player.png");
-    a->enemy = load_texture(r, "sprites/enemy.png");
+    bool ok = true;
+    for (int i = 0; i < SHIP_COUNT; i++)
+        ok &= (a->ships[i] = load_texture(r, SHIP_FILES[i])) != NULL;
+    for (int i = 0; i < LOC_COUNT; i++) {
+        ok &= (a->nebula[i] = load_texture(r, NEBULA_FILES[i])) != NULL;
+        ok &= (a->planet[i] = load_texture(r, PLANET_FILES[i])) != NULL;
+    }
     a->heart = load_texture(r, "fullHeart.png");
     a->heart_half = load_texture(r, "sprites/heart_half.png");
     a->background = load_texture(r, "pikrepo.jpg");
@@ -74,13 +95,22 @@ bool assets_load(App *app)
     a->font_big = load_font("bold.ttf", 72);
     a->font_crawl = load_font("bold.ttf", 48);
 
-    return a->player && a->enemy && a->heart && a->heart_half && a->background && a->glow &&
+    return ok && a->heart && a->heart_half && a->background && a->glow &&
            a->font_small && a->font_medium && a->font_big && a->font_crawl;
 }
 
 void assets_free(Assets *a)
 {
-    SDL_Texture *tex[] = {a->player, a->enemy, a->heart, a->heart_half, a->background, a->glow};
+    for (int i = 0; i < SHIP_COUNT; i++)
+        if (a->ships[i])
+            SDL_DestroyTexture(a->ships[i]);
+    for (int i = 0; i < LOC_COUNT; i++) {
+        if (a->nebula[i])
+            SDL_DestroyTexture(a->nebula[i]);
+        if (a->planet[i])
+            SDL_DestroyTexture(a->planet[i]);
+    }
+    SDL_Texture *tex[] = {a->heart, a->heart_half, a->background, a->glow};
     for (size_t i = 0; i < sizeof tex / sizeof tex[0]; i++)
         if (tex[i])
             SDL_DestroyTexture(tex[i]);

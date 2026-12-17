@@ -2,10 +2,12 @@
 
 A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves of imperial fighters and survive as long as you can.
 
-![Screenshots: opening crawl, main menu, gameplay](RebellionFighter/docs/screenshots.png)
+![Screenshots: war selection, Clone Wars and Empire eras](RebellionFighter/docs/screenshots.png)
 
 ## Features
 
+- Two wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada) and **Age of the Empire** (rebel fighter vs. imperial squadrons), each with its own ships, laser colours and music
+- Three locations per war (desert, ocean and lava worlds; ice planet, ringed gas giant, imperial moon) with hyperspace jumps between them every three waves
 - Opening story crawl drawn in perspective (`SDL_RenderGeometry`)
 - Main menu, pause, game over screen and a saved high score
 - Smooth ship movement with acceleration and a fake 3D roll when strafing
@@ -90,7 +92,8 @@ RebellionFighter/
 │   ├── assets.c      textures, fonts, generated glow sprite
 │   ├── audio.c       music, sound effects, radio voice lines (SDL2_mixer)
 │   ├── text.c        text drawing, neon glow text
-│   ├── screens.c     intro crawl, menu, pause, game over
+│   ├── screens.c     intro crawl, menu, war selection, pause, game over
+│   ├── era.c         the two wars: sides, ships, lasers, music, locations
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
 │   ├── player.c      player ship
 │   ├── enemies.c     enemy types and their behaviour
@@ -99,6 +102,7 @@ RebellionFighter/
 │   └── starfield.c   parallax background
 ├── assets/           images, fonts, audio/ (generated sounds and music)
 ├── tools/gen_audio.py  synthesizes every sound and music track
+├── tools/gen_art.py    draws the new ships, planets and nebulae
 ├── Makefile
 └── CMakeLists.txt
 ```
@@ -108,6 +112,10 @@ RebellionFighter/
 - Sprite-sheet animations for explosions and ships
 - Power-ups (shield, double laser), boss fights, levels with different backgrounds
 - Gamepad support
+
+## Testing shortcuts
+
+`RF_START_WAVE=7 ./rebellion-fighter` starts at a later wave, `RF_QUICK_WAVES=1` ends each wave after 3 kills (handy for checking the hyperspace jumps).
 
 ## Audio
 
