@@ -5,7 +5,7 @@
 static char base_path[1024];
 
 /* Assets live in "assets/" next to the executable, so the game runs from any folder. */
-static const char *asset_path(const char *name)
+const char *asset_path(const char *name)
 {
     static char buf[1200];
     snprintf(buf, sizeof buf, "%sassets/%s", base_path, name);
@@ -66,6 +66,7 @@ bool assets_load(App *app)
     a->player = load_texture(r, "sprites/player.png");
     a->enemy = load_texture(r, "sprites/enemy.png");
     a->heart = load_texture(r, "fullHeart.png");
+    a->heart_half = load_texture(r, "sprites/heart_half.png");
     a->background = load_texture(r, "pikrepo.jpg");
     a->glow = make_glow(r);
     a->font_small = load_font("arial.ttf", 18);
@@ -73,13 +74,13 @@ bool assets_load(App *app)
     a->font_big = load_font("bold.ttf", 72);
     a->font_crawl = load_font("bold.ttf", 48);
 
-    return a->player && a->enemy && a->heart && a->background && a->glow &&
+    return a->player && a->enemy && a->heart && a->heart_half && a->background && a->glow &&
            a->font_small && a->font_medium && a->font_big && a->font_crawl;
 }
 
 void assets_free(Assets *a)
 {
-    SDL_Texture *tex[] = {a->player, a->enemy, a->heart, a->background, a->glow};
+    SDL_Texture *tex[] = {a->player, a->enemy, a->heart, a->heart_half, a->background, a->glow};
     for (size_t i = 0; i < sizeof tex / sizeof tex[0]; i++)
         if (tex[i])
             SDL_DestroyTexture(tex[i]);

@@ -8,6 +8,7 @@
 
 typedef struct {
     float x, y, vx, vy;
+    float size;         /* 1 = normal laser, bigger = heavy bolt */
     bool from_player;
     bool active;
 } Bullet;
@@ -15,7 +16,10 @@ typedef struct {
 typedef enum {
     ENEMY_DIVER,   /* dives straight down, slightly homing */
     ENEMY_WEAVER,  /* zig-zags in a sine wave and shoots straight down */
-    ENEMY_GUNNER   /* stops near the top and fires aimed shots */
+    ENEMY_GUNNER,      /* stops near the top and fires aimed bursts */
+    ENEMY_INTERCEPTOR, /* fast, swoops in from the side, fires 3-shot bursts */
+    ENEMY_BOMBER,      /* big and slow, fires spreads of heavy bolts */
+    ENEMY_TYPE_COUNT
 } EnemyType;
 
 typedef struct {
@@ -26,9 +30,14 @@ typedef struct {
     float hold_y;
     float fire_timer;
     float flash;        /* white flash after being hit */
+    int burst;          /* shots left in the current burst */
+    int dir;            /* -1 or 1: side an interceptor comes from */
+    bool fired_once;
     int hp;
     bool active;
 } Enemy;
+
+#define PLAYER_MAX_HP 6   /* shown as 3 hearts, each hit takes half a heart */
 
 typedef struct {
     float x, y, vx, vy;
@@ -53,6 +62,7 @@ typedef struct {
     float shake;        /* camera shake strength in pixels */
     float hurt_flash;   /* red screen flash */
     float death_timer;  /* time since the player died */
+    bool seen[ENEMY_TYPE_COUNT]; /* for "first time you meet this enemy" radio calls */
 } Game;
 
 /* game.c */
@@ -69,7 +79,7 @@ void player_render(App *app, const Player *p, float ox, float oy);
 void player_draw_ship(App *app, float x, float y, float bank, float scale, Uint8 alpha);
 
 /* bullets.c */
-void bullet_fire(Game *g, float x, float y, float vx, float vy, bool from_player);
+void bullet_fire(Game *g, float x, float y, float vx, float vy, float size, bool from_player);
 void bullets_update(Game *g, float dt);
 void bullets_render(App *app, const Game *g, float ox, float oy);
 
@@ -78,5 +88,6 @@ void enemy_spawn(Game *g);
 void enemies_update(Game *g, float dt);
 void enemies_render(App *app, const Game *g, float ox, float oy);
 int enemy_score(EnemyType type);
+float enemy_radius(EnemyType type);
 
 #endif

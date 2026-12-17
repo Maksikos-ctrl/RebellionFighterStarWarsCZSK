@@ -11,6 +11,7 @@
 
 #include "app.h"
 #include "assets.h"
+#include "audio.h"
 #include "game.h"
 #include "particles.h"
 #include "screens.h"
@@ -62,15 +63,20 @@ void app_set_state(App *app, GameState next)
     switch (next) {
     case STATE_INTRO:
         intro_enter(app);
+        audio_music(MUSIC_TITLE);
         break;
     case STATE_MENU:
         menu_enter(app);
+        audio_music(MUSIC_TITLE);
         break;
     case STATE_PLAY:
-        if (prev != STATE_PAUSE)
+        if (prev != STATE_PAUSE) {
             game_reset(&game);
+            audio_music(MUSIC_BATTLE_1);
+        }
         break;
     case STATE_GAMEOVER:
+        audio_music(MUSIC_NONE);
         gameover_enter(app, game.score);
         highscore_save(app->high_score);
         break;
@@ -84,6 +90,8 @@ static void update(App *app, float dt)
     Input *in = &app->input;
     if (input_pressed(in, SDL_SCANCODE_F1, SDL_SCANCODE_UNKNOWN))
         app->show_fps = !app->show_fps;
+    if (input_pressed(in, SDL_SCANCODE_M, SDL_SCANCODE_UNKNOWN))
+        audio_toggle_mute();
     if (input_pressed(in, SDL_SCANCODE_F11, SDL_SCANCODE_UNKNOWN)) {
         bool fs = SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
         SDL_SetWindowFullscreen(app->window, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -144,7 +152,7 @@ static void render(App *app)
 
 static bool init(App *app)
 {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return false;
     }
@@ -174,17 +182,20 @@ static bool init(App *app)
     }
     /* Draw at 1280x720 and let SDL scale to any window size. */
     SDL_RenderSetLogicalSize(app->renderer, SCREEN_W, SCREEN_H);
+    SDL_ShowCursor(SDL_DISABLE);
     SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
 
     if (!assets_load(app)) {
         fprintf(stderr, "Could not load assets. Is the assets folder next to the executable?\n");
         return false;
     }
+    audio_init(); /* the game still runs without sound */
     return true;
 }
 
 static void shutdown_app(App *app)
 {
+    audio_quit();
     intro_free();
     assets_free(&app->assets);
     if (app->renderer) SDL_DestroyRenderer(app->renderer);
@@ -244,6 +255,7 @@ int main(int argc, char *argv[])
             app.time += FIXED_DT;
         }
 
+        audio_update();
         render(&app);
 
         frames++;

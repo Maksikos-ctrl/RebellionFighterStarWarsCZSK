@@ -1,17 +1,55 @@
 #include "game.h"
+#include "audio.h"
+#include "particles.h"
 #include "util.h"
 
 #define ENEMY_W 110
 #define ENEMY_H 68
 
+/* Per-type look and stats. Real per-faction sprites come with the eras update;
+ * for now each type is a tinted, rescaled version of the fighter sprite. */
+typedef struct {
+    float scale;
+    Uint8 r, g, b;
+    int hp;
+    int score;
+    int min_wave;   /* first wave where this type can appear */
+    int weight;     /* how often it is picked */
+} EnemyInfo;
+
+static const EnemyInfo INFO[ENEMY_TYPE_COUNT] = {
+    [ENEMY_DIVER]       = {1.00f, 255, 255, 255, 1, 100, 1, 40},
+    [ENEMY_WEAVER]      = {1.00f, 180, 210, 255, 2, 150, 1, 35},
+    [ENEMY_GUNNER]      = {1.25f, 255, 180, 180, 4, 300, 3, 14},
+    [ENEMY_INTERCEPTOR] = {0.80f, 255, 245, 180, 1, 200, 2, 22},
+    [ENEMY_BOMBER]      = {1.60f, 150, 150, 165, 9, 600, 4, 8},
+};
+
 int enemy_score(EnemyType type)
 {
-    switch (type) {
-    case ENEMY_DIVER:  return 100;
-    case ENEMY_WEAVER: return 150;
-    case ENEMY_GUNNER: return 300;
+    return INFO[type].score;
+}
+
+float enemy_radius(EnemyType type)
+{
+    return 36.0f * INFO[type].scale;
+}
+
+static EnemyType pick_type(int wave)
+{
+    int total = 0;
+    for (int t = 0; t < ENEMY_TYPE_COUNT; t++)
+        if (wave >= INFO[t].min_wave)
+            total += INFO[t].weight;
+    int roll = rand() % total;
+    for (int t = 0; t < ENEMY_TYPE_COUNT; t++) {
+        if (wave < INFO[t].min_wave)
+            continue;
+        if (roll < INFO[t].weight)
+            return (EnemyType)t;
+        roll -= INFO[t].weight;
     }
-    return 0;
+    return ENEMY_DIVER;
 }
 
 void enemy_spawn(Game *g)
@@ -22,49 +60,84 @@ void enemy_spawn(Game *g)
     if (!e)
         return;
 
-    /* Harder enemy types appear as the waves go on. */
-    int roll = rand() % 100;
-    EnemyType type = ENEMY_DIVER;
-    if (g->wave >= 2 && roll < 35) type = ENEMY_WEAVER;
-    if (g->wave >= 3 && roll >= 80) type = ENEMY_GUNNER;
-
-    float speed = 1.0f + 0.08f * (g->wave - 1);
+    EnemyType type = pick_type(g->wave);
+    float speed = 1.0f + 0.07f * (g->wave - 1);
     *e = (Enemy){0};
     e->type = type;
     e->active = true;
+    e->hp = INFO[type].hp + (g->wave >= 6 ? 1 : 0);
     e->x = e->base_x = frand(ENEMY_W, SCREEN_W - ENEMY_W);
-    e->y = -ENEMY_H;
-    e->fire_timer = frand(0.8f, 2.0f);
+    e->y = -ENEMY_H * INFO[type].scale;
+    e->fire_timer = frand(0.4f, 1.4f);
 
     switch (type) {
     case ENEMY_DIVER:
-        e->vy = frand(180, 260) * speed;
-        e->hp = 1;
+        e->vy = frand(170, 240) * speed;
+        e->hold_y = frand(120, 320);   /* fires once when it reaches this height */
         break;
     case ENEMY_WEAVER:
         e->base_x = frand(220, SCREEN_W - 220);
-        e->vy = 120 * speed;
-        e->hp = 2;
+        e->vy = 110 * speed;
         break;
     case ENEMY_GUNNER:
         e->vy = 200;
         e->hold_y = frand(90, 230);
         e->vx = frand(0, 1) < 0.5f ? -90 : 90;
-        e->hp = 4;
         break;
+    case ENEMY_INTERCEPTOR:
+        e->dir = rand() % 2 ? 1 : -1;
+        e->x = e->dir > 0 ? -60 : SCREEN_W + 60;
+        e->y = frand(60, 200);
+        e->vx = e->dir * 520 * speed;
+        e->vy = 40;
+        e->fire_timer = 0.35f;
+        break;
+    case ENEMY_BOMBER:
+        e->vy = 55 * speed;
+        e->x = frand(250, SCREEN_W - 250);
+        e->fire_timer = 1.2f;
+        break;
+    default:
+        break;
+    }
+
+    /* The first time a dangerous enemy shows up, the radio warns the pilot. */
+    if (!g->seen[type]) {
+        g->seen[type] = true;
+        if (type == ENEMY_GUNNER)
+            audio_play(VO_GUNSHIP);
+        else if (type == ENEMY_BOMBER)
+            audio_play(VO_BOMBER);
     }
 }
 
-static void shoot_at_player(Game *g, Enemy *e, float speed)
+static void muzzle(float x, float y, bool heavy)
+{
+    if (heavy)
+        particles_sparks(x, y, 255, 150, 40);
+    else
+        particles_sparks(x, y, 90, 255, 110);
+}
+
+static void fire(Game *g, Enemy *e, float vx, float vy, float size)
+{
+    float y = e->y + ENEMY_H * INFO[e->type].scale * 0.4f;
+    bullet_fire(g, e->x, y, vx, vy, size, false);
+    muzzle(e->x, y, size > 1.2f);
+}
+
+static void fire_at_player(Game *g, Enemy *e, float speed, float spread_deg)
 {
     float dx = g->player.x - e->x, dy = g->player.y - e->y;
-    float len = SDL_sqrtf(dx * dx + dy * dy);
-    if (len < 1) len = 1;
-    bullet_fire(g, e->x, e->y + ENEMY_H / 2.0f, dx / len * speed, dy / len * speed, false);
+    float a = SDL_atan2f(dy, dx) + frand(-spread_deg, spread_deg) * PI_F / 180.0f;
+    fire(g, e, SDL_cosf(a) * speed, SDL_sinf(a) * speed, 1.15f);
 }
 
 void enemies_update(Game *g, float dt)
 {
+    bool can_shoot = g->player.alive;
+    float shot_speed = 380 + 12 * (g->wave - 1);
+
     for (int i = 0; i < MAX_ENEMIES; i++) {
         Enemy *e = &g->enemies[i];
         if (!e->active)
@@ -72,40 +145,89 @@ void enemies_update(Game *g, float dt)
         e->t += dt;
         if (e->flash > 0) e->flash -= dt;
         e->fire_timer -= dt;
+        bool on_screen = e->y > 0 && e->y < SCREEN_H * 0.75f && e->x > 0 && e->x < SCREEN_W;
+        bool shoot = can_shoot && on_screen && e->fire_timer <= 0;
 
         switch (e->type) {
         case ENEMY_DIVER:
-            /* Gently steer toward the player. */
             if (g->player.alive)
                 e->vx = approachf(e->vx, (g->player.x - e->x) * 0.6f, 1.5f, dt);
             e->x += e->vx * dt;
             e->y += e->vy * dt;
+            if (can_shoot && !e->fired_once && e->y >= e->hold_y) {
+                fire_at_player(g, e, shot_speed, 4);
+                audio_play(SFX_LASER_ENEMY);
+                e->fired_once = true;
+            }
             break;
+
         case ENEMY_WEAVER:
             e->y += e->vy * dt;
             e->x = e->base_x + SDL_sinf(e->t * 2.2f) * 170.0f;
-            if (e->fire_timer <= 0 && g->player.alive) {
-                bullet_fire(g, e->x, e->y + ENEMY_H / 2.0f, 0, 420, false);
-                e->fire_timer = frand(1.6f, 2.8f);
+            if (shoot) {
+                fire(g, e, 0, shot_speed, 1.15f);
+                audio_play(SFX_LASER_ENEMY);
+                e->fire_timer = frand(1.2f, 2.2f);
             }
             break;
+
         case ENEMY_GUNNER:
-            if (e->t < 7.0f) {
+            if (e->t < 8.0f) {
                 e->y = approachf(e->y, e->hold_y, 2.0f, dt);
                 e->x += e->vx * dt;
                 if (e->x < ENEMY_W || e->x > SCREEN_W - ENEMY_W)
                     e->vx = -e->vx;
-                if (e->fire_timer <= 0 && g->player.alive) {
-                    shoot_at_player(g, e, 430);
-                    e->fire_timer = frand(1.0f, 1.8f);
+                if (shoot) {
+                    /* Bursts of three aimed shots. */
+                    fire_at_player(g, e, shot_speed + 40, 3);
+                    audio_play(SFX_LASER_ENEMY);
+                    if (e->burst <= 0)
+                        e->burst = 3;
+                    e->burst--;
+                    e->fire_timer = e->burst > 0 ? 0.16f : frand(1.0f, 1.6f);
                 }
             } else {
-                e->y += 260 * dt; /* leaves the screen */
+                e->y += 260 * dt;
             }
+            break;
+
+        case ENEMY_INTERCEPTOR:
+            /* Fast pass across the screen, curving downward. */
+            e->x += e->vx * dt;
+            e->vy += 90 * dt;
+            e->y += e->vy * dt;
+            if (shoot) {
+                fire(g, e, e->vx * 0.15f, shot_speed + 80, 1.15f);
+                audio_play(SFX_LASER_ENEMY);
+                if (e->burst <= 0)
+                    e->burst = 3;
+                e->burst--;
+                e->fire_timer = e->burst > 0 ? 0.1f : 0.9f;
+            }
+            if (e->x < -120 || e->x > SCREEN_W + 120)
+                e->active = false;
+            break;
+
+        case ENEMY_BOMBER:
+            e->y += e->vy * dt;
+            e->x += SDL_sinf(e->t * 0.7f) * 30 * dt;
+            if (shoot) {
+                /* Fan of heavy bolts. */
+                int n = g->wave >= 7 ? 7 : 5;
+                for (int k = 0; k < n; k++) {
+                    float a = PI_F / 2 + (k - (n - 1) / 2.0f) * 0.22f;
+                    fire(g, e, SDL_cosf(a) * shot_speed * 0.8f, SDL_sinf(a) * shot_speed * 0.8f, 1.8f);
+                }
+                audio_play(SFX_LASER_HEAVY);
+                e->fire_timer = frand(1.8f, 2.6f);
+            }
+            break;
+
+        default:
             break;
         }
 
-        if (e->y > SCREEN_H + ENEMY_H)
+        if (e->y > SCREEN_H + ENEMY_H * 2)
             e->active = false;
     }
 }
@@ -119,28 +241,30 @@ void enemies_render(App *app, const Game *g, float ox, float oy)
         const Enemy *e = &g->enemies[i];
         if (!e->active)
             continue;
+        const EnemyInfo *info = &INFO[e->type];
 
-        /* Gunners are bigger; weavers roll with their sideways motion. */
-        float scale = e->type == ENEMY_GUNNER ? 1.25f : 1.0f;
         float roll = 0;
         if (e->type == ENEMY_WEAVER)
             roll = SDL_cosf(e->t * 2.2f);
         else if (e->type == ENEMY_DIVER)
             roll = clampf(e->vx / 200.0f, -1, 1);
-        float w = ENEMY_W * scale * (1.0f - 0.35f * SDL_fabsf(roll));
-        float h = ENEMY_H * scale;
+        else if (e->type == ENEMY_INTERCEPTOR)
+            roll = (float)e->dir * 0.8f;
+        float w = ENEMY_W * info->scale * (1.0f - 0.35f * SDL_fabsf(roll));
+        float h = ENEMY_H * info->scale;
         SDL_Rect dst = {(int)(e->x + ox - w / 2), (int)(e->y + oy - h / 2), (int)w, (int)h};
+        double angle = roll * -8.0;
+        if (e->type == ENEMY_INTERCEPTOR)
+            angle = SDL_atan2(e->vy, e->vx) * 180.0 / PI_F - 90.0;
 
-        if (e->type == ENEMY_GUNNER)
-            SDL_SetTextureColorMod(t, 255, 190, 190);
+        SDL_SetTextureColorMod(t, info->r, info->g, info->b);
         SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-        SDL_RenderCopyEx(r, t, NULL, &dst, roll * -8.0, NULL, SDL_FLIP_NONE);
+        SDL_RenderCopyEx(r, t, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
         SDL_SetTextureColorMod(t, 255, 255, 255);
 
-        /* Hit flash: draw the sprite again, added on top, so it lights up white. */
         if (e->flash > 0) {
             SDL_SetTextureBlendMode(t, SDL_BLENDMODE_ADD);
-            SDL_RenderCopyEx(r, t, NULL, &dst, roll * -8.0, NULL, SDL_FLIP_NONE);
+            SDL_RenderCopyEx(r, t, NULL, &dst, angle, NULL, SDL_FLIP_NONE);
             SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
         }
     }
