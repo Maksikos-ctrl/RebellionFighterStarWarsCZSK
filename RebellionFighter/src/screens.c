@@ -1,0 +1,280 @@
+#include <stdio.h>
+#include "screens.h"
+#include "particles.h"
+#include "starfield.h"
+#include "text.h"
+#include "util.h"
+
+static const SDL_Color WHITE = {255, 255, 255, 255};
+static const SDL_Color GOLD = {255, 220, 90, 255};
+static const SDL_Color ORANGE_GLOW = {255, 140, 0, 255};
+static const SDL_Color GREY = {170, 170, 190, 255};
+
+static void dim_screen(SDL_Renderer *r, Uint8 alpha)
+{
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, 0, 0, 10, alpha);
+    SDL_RenderFillRect(r, NULL);
+}
+
+/* ------------------------------------------------------------------ intro */
+
+static const char *CRAWL_TEXT =
+    "REBELLION FIGHTER\n\n"
+    "The Empire tightens its grip on the outer systems. "
+    "Squadrons of imperial fighters patrol every hyperspace lane, "
+    "and no rebel ship has slipped through in months.\n\n"
+    "One pilot volunteers to break the blockade and draw the enemy away, "
+    "buying precious time for the fleet to escape.\n\n"
+    "Wave after wave of fighters stand in the way. "
+    "Only quick reflexes and a steady trigger finger "
+    "can bring the pilot home...";
+
+static SDL_Texture *crawl_tex;
+static int crawl_w, crawl_h;
+static float intro_t;
+
+/* The crawl plane: distance 0 is the bottom edge of the screen, CRAWL_DEPTH is the horizon. */
+#define CRAWL_DEPTH 10.0f
+#define CRAWL_PPU 520.0f   /* texture pixels per unit of distance */
+#define CRAWL_SPEED 0.38f  /* units per second */
+#define CRAWL_DELAY 3.5f   /* opening line shown before the crawl */
+
+void intro_enter(App *app)
+{
+    intro_t = 0;
+    if (crawl_tex)
+        return;
+    TTF_Font *f = app->assets.font_crawl;
+#if SDL_TTF_VERSION_ATLEAST(2, 20, 0)
+    TTF_SetFontWrappedAlign(f, TTF_WRAPPED_ALIGN_CENTER);
+#endif
+    SDL_Surface *s = TTF_RenderUTF8_Blended_Wrapped(f, CRAWL_TEXT, (SDL_Color){255, 215, 60, 255}, 1000);
+    if (!s)
+        return;
+    crawl_tex = SDL_CreateTextureFromSurface(app->renderer, s);
+    crawl_w = s->w;
+    crawl_h = s->h;
+    SDL_FreeSurface(s);
+}
+
+void intro_free(void)
+{
+    if (crawl_tex)
+        SDL_DestroyTexture(crawl_tex);
+    crawl_tex = NULL;
+}
+
+void intro_update(App *app, float dt)
+{
+    intro_t += dt;
+    starfield_update(dt, 0.25f);
+    float travel = (intro_t - CRAWL_DELAY) * CRAWL_SPEED;
+    if (input_any_pressed(&app->input) || travel > crawl_h / CRAWL_PPU + CRAWL_DEPTH || !crawl_tex)
+        app_set_state(app, STATE_MENU);
+}
+
+/* Perspective plane drawn as many thin strips with SDL_RenderGeometry:
+ * each strip is narrower and higher on screen the further away it is. */
+static void render_crawl(SDL_Renderer *r, float travel)
+{
+    const int strips = 120;
+    const float horizon = 110.0f, bottom = SCREEN_H + 40.0f;
+    const float near_half_w = 560.0f;
+
+    for (int i = 0; i < strips; i++) {
+        float d0 = CRAWL_DEPTH * i / strips;
+        float d1 = CRAWL_DEPTH * (i + 1) / strips;
+        float v0 = (travel - d0) * CRAWL_PPU;   /* texture row at this distance */
+        float v1 = (travel - d1) * CRAWL_PPU;
+        if (v0 < 0 || v1 > crawl_h)
+            continue;
+
+        /* z goes from 1 (near) to 1 + depth; projection divides by z. */
+        float z0 = 1.0f + d0 * 0.9f, z1 = 1.0f + d1 * 0.9f;
+        float y0 = horizon + (bottom - horizon) / z0;
+        float y1 = horizon + (bottom - horizon) / z1;
+        float hw0 = near_half_w / z0, hw1 = near_half_w / z1;
+        Uint8 a0 = (Uint8)(255 * clampf(1.6f - d0 / CRAWL_DEPTH * 1.6f, 0, 1));
+        Uint8 a1 = (Uint8)(255 * clampf(1.6f - d1 / CRAWL_DEPTH * 1.6f, 0, 1));
+        const float u_l = 0.0f, u_r = 1.0f;
+        float tv0 = clampf(v0 / crawl_h, 0, 1), tv1 = clampf(v1 / crawl_h, 0, 1);
+
+        SDL_Vertex v[4] = {
+            {{SCREEN_W / 2.0f - hw0, y0}, {255, 255, 255, a0}, {u_l, tv0}},
+            {{SCREEN_W / 2.0f + hw0, y0}, {255, 255, 255, a0}, {u_r, tv0}},
+            {{SCREEN_W / 2.0f + hw1, y1}, {255, 255, 255, a1}, {u_r, tv1}},
+            {{SCREEN_W / 2.0f - hw1, y1}, {255, 255, 255, a1}, {u_l, tv1}},
+        };
+        const int idx[6] = {0, 1, 2, 0, 2, 3};
+        SDL_RenderGeometry(r, crawl_tex, v, 4, idx, 6);
+    }
+}
+
+void intro_render(App *app)
+{
+    SDL_Renderer *r = app->renderer;
+    starfield_render(app, 0, 0);
+    dim_screen(r, 120);
+
+    if (intro_t < CRAWL_DELAY) {
+        float a = clampf(SDL_min(intro_t, CRAWL_DELAY - intro_t), 0, 1);
+        text_draw(r, app->assets.font_medium, "Far away, on the edge of a war-torn galaxy...",
+                  SCREEN_W / 2, SCREEN_H / 2 - 20, (SDL_Color){80, 170, 255, (Uint8)(a * 255)},
+                  ALIGN_CENTER);
+    } else if (crawl_tex) {
+        SDL_SetTextureScaleMode(crawl_tex, SDL_ScaleModeLinear);
+        render_crawl(r, (intro_t - CRAWL_DELAY) * CRAWL_SPEED);
+    }
+    text_draw(r, app->assets.font_small, "Press any key to skip", SCREEN_W - 20, SCREEN_H - 34,
+              (SDL_Color){150, 150, 170, 180}, ALIGN_RIGHT);
+}
+
+/* ------------------------------------------------------------------- menu */
+
+static int menu_sel;
+static float menu_t;
+
+void menu_enter(App *app)
+{
+    (void)app;
+    menu_sel = 0;
+    menu_t = 0;
+    particles_clear();
+}
+
+void menu_update(App *app, float dt)
+{
+    const Input *in = &app->input;
+    menu_t += dt;
+    starfield_update(dt, 1.0f);
+
+    float sx = SCREEN_W / 2.0f, sy = SCREEN_H - 150 + SDL_sinf(menu_t * 2) * 8;
+    particles_engine(sx - 11, sy + 40, 0, 0);
+    particles_engine(sx + 11, sy + 40, 0, 0);
+    particles_update(dt);
+
+    if (input_pressed(in, SDL_SCANCODE_UP, SDL_SCANCODE_W) ||
+        input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S))
+        menu_sel ^= 1;
+    if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE))
+        app_set_state(app, menu_sel == 0 ? STATE_PLAY : STATE_QUIT);
+    else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN))
+        app_set_state(app, STATE_QUIT);
+}
+
+void menu_render(App *app)
+{
+    SDL_Renderer *r = app->renderer;
+    starfield_render(app, 0, 0);
+    particles_render(app, 0, 0);
+
+    float pulse = 0.75f + 0.25f * SDL_sinf(menu_t * 3);
+    text_draw_glow(r, app->assets.font_big, "REBELLION FIGHTER", SCREEN_W / 2, 110, GOLD,
+                   (SDL_Color){255, 140, 0, (Uint8)(pulse * 255)}, ALIGN_CENTER);
+    text_draw(r, app->assets.font_small, "a space shooter in C + SDL2", SCREEN_W / 2, 200, GREY,
+              ALIGN_CENTER);
+
+    const char *items[2] = {"START MISSION", "QUIT"};
+    for (int i = 0; i < 2; i++) {
+        int y = 290 + i * 60;
+        if (i == menu_sel) {
+            char buf[64];
+            snprintf(buf, sizeof buf, "> %s <", items[i]);
+            text_draw_glow(r, app->assets.font_medium, buf, SCREEN_W / 2, y, WHITE,
+                           (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
+        } else {
+            text_draw(r, app->assets.font_medium, items[i], SCREEN_W / 2, y, GREY, ALIGN_CENTER);
+        }
+    }
+
+    char hs[64];
+    snprintf(hs, sizeof hs, "HIGH SCORE  %07d", app->high_score);
+    text_draw(r, app->assets.font_small, hs, SCREEN_W / 2, 430, GOLD, ALIGN_CENTER);
+
+    player_draw_ship(app, SCREEN_W / 2.0f, SCREEN_H - 150 + SDL_sinf(menu_t * 2) * 8,
+                     SDL_sinf(menu_t * 0.9f) * 0.5f, 1.0f, 255);
+
+    text_draw(r, app->assets.font_small,
+              "Arrows/WASD - fly     Space - fire     Esc - pause     F1 - FPS     F11 - fullscreen",
+              SCREEN_W / 2, SCREEN_H - 40, GREY, ALIGN_CENTER);
+}
+
+/* ------------------------------------------------------------------ pause */
+
+static int pause_sel;
+
+void pause_update(App *app, float dt)
+{
+    (void)dt;
+    const Input *in = &app->input;
+    if (input_pressed(in, SDL_SCANCODE_UP, SDL_SCANCODE_W) ||
+        input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S))
+        pause_sel ^= 1;
+    if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P)) {
+        pause_sel = 0;
+        app_set_state(app, STATE_PLAY);
+    } else if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
+        app_set_state(app, pause_sel == 0 ? STATE_PLAY : STATE_MENU);
+        pause_sel = 0;
+    }
+}
+
+void pause_render(App *app, Game *g)
+{
+    SDL_Renderer *r = app->renderer;
+    game_render(app, g);
+    dim_screen(r, 160);
+    text_draw_glow(r, app->assets.font_big, "PAUSED", SCREEN_W / 2, 200, WHITE,
+                   (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
+    const char *items[2] = {"RESUME", "MAIN MENU"};
+    for (int i = 0; i < 2; i++)
+        text_draw(r, app->assets.font_medium, items[i], SCREEN_W / 2, 330 + i * 56,
+                  i == pause_sel ? GOLD : GREY, ALIGN_CENTER);
+}
+
+/* --------------------------------------------------------------- game over */
+
+static bool new_record;
+static float over_t;
+
+void gameover_enter(App *app, int score)
+{
+    over_t = 0;
+    new_record = score > app->high_score;
+    if (new_record)
+        app->high_score = score;
+}
+
+void gameover_update(App *app, Game *g, float dt)
+{
+    over_t += dt;
+    game_update(app, g, dt); /* the world keeps moving behind the overlay */
+    if (over_t < 0.8f)
+        return;
+    if (input_pressed(&app->input, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE))
+        app_set_state(app, STATE_PLAY);
+    else if (input_pressed(&app->input, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN))
+        app_set_state(app, STATE_MENU);
+}
+
+void gameover_render(App *app, Game *g)
+{
+    SDL_Renderer *r = app->renderer;
+    game_render(app, g);
+    dim_screen(r, (Uint8)(clampf(over_t * 2, 0, 1) * 150));
+
+    text_draw_glow(r, app->assets.font_big, "GAME OVER", SCREEN_W / 2, 180,
+                   (SDL_Color){255, 90, 70, 255}, (SDL_Color){255, 30, 0, 255}, ALIGN_CENTER);
+    char buf[64];
+    snprintf(buf, sizeof buf, "SCORE  %07d", g->score);
+    text_draw(r, app->assets.font_medium, buf, SCREEN_W / 2, 300, WHITE, ALIGN_CENTER);
+    snprintf(buf, sizeof buf, "WAVE %d   KILLS %d", g->wave, g->kills);
+    text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 345, GREY, ALIGN_CENTER);
+    if (new_record && ((int)(over_t * 3) & 1) == 0)
+        text_draw_glow(r, app->assets.font_medium, "NEW HIGH SCORE!", SCREEN_W / 2, 390, GOLD,
+                       ORANGE_GLOW, ALIGN_CENTER);
+    if (over_t > 0.8f)
+        text_draw(r, app->assets.font_small, "Enter - fly again        Esc - main menu",
+                  SCREEN_W / 2, 470, WHITE, ALIGN_CENTER);
+}
