@@ -53,13 +53,20 @@ static EnemyType pick_type(int wave)
 
 void enemy_spawn(Game *g)
 {
+    enemy_spawn_type(g, pick_type(g->wave), -1);
+}
+
+/* x < 0 picks a random column. */
+void enemy_spawn_type(Game *g, EnemyType type, float x)
+{
+    if ((unsigned)type >= ENEMY_TYPE_COUNT)
+        return;
     Enemy *e = NULL;
     for (int i = 0; i < MAX_ENEMIES; i++)
         if (!g->enemies[i].active) { e = &g->enemies[i]; break; }
     if (!e)
         return;
 
-    EnemyType type = pick_type(g->wave);
     float speed = 1.0f + 0.07f * (g->wave - 1);
     *e = (Enemy){0};
     e->type = type;
@@ -68,6 +75,8 @@ void enemy_spawn(Game *g)
     e->x = e->base_x = frand(ENEMY_W, SCREEN_W - ENEMY_W);
     e->y = -ENEMY_H * INFO[type].scale;
     e->fire_timer = frand(0.4f, 1.4f);
+    if (x >= 0)
+        e->x = e->base_x = x;
 
     switch (type) {
     case ENEMY_DIVER:

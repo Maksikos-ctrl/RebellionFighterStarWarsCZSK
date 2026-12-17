@@ -7,6 +7,7 @@ struct Era;
 
 #define MAX_BULLETS 256
 #define MAX_ENEMIES 48
+#define MAX_POWERUPS 8
 
 typedef struct {
     float x, y, vx, vy;
@@ -41,6 +42,38 @@ typedef struct {
 
 #define PLAYER_MAX_HP 6   /* shown as 3 hearts, each hit takes half a heart */
 
+typedef enum {
+    POWER_SHIELD,   /* absorbs the next 3 hits */
+    POWER_DOUBLE,   /* triple laser spread for a while */
+    POWER_REPAIR,   /* restores one heart */
+    POWER_COUNT
+} PowerType;
+
+typedef struct {
+    PowerType type;
+    float x, y, t;
+    bool active;
+} PowerUp;
+
+/* Capital ship at the end of every location. */
+typedef struct {
+    bool active;
+    bool dying;
+    float x, y, vx;
+    float target_y;
+    float t;
+    float hp, max_hp;
+    float fire_timer;   /* aimed bursts */
+    float fire_timer2;  /* heavy fans / spiral */
+    float spawn_timer;  /* escort fighters */
+    float smoke_timer;
+    float flash;
+    float death_timer;
+    float spiral;
+    int burst;
+    int phase;          /* 0, 1, 2: gets angrier as it loses hull */
+} Boss;
+
 typedef struct {
     float x, y, vx, vy;
     float bank;         /* -1..1, how much the ship rolls while strafing */
@@ -48,6 +81,8 @@ typedef struct {
     float invuln;       /* blink time after being hit */
     int lives;
     int gun;            /* alternates left/right cannon */
+    int shield_hits;    /* hits the shield can still absorb */
+    float double_time;  /* seconds of triple laser left */
     bool alive;
 } Player;
 
@@ -55,6 +90,11 @@ typedef struct {
     Player player;
     Bullet bullets[MAX_BULLETS];
     Enemy enemies[MAX_ENEMIES];
+    PowerUp powerups[MAX_POWERUPS];
+    Boss boss;
+    float boss_banner;  /* "WARNING" banner time left */
+    const char *popup;  /* short text over the player after a pickup */
+    float popup_time;
     int score;
     int kills;
     int wave;
@@ -91,8 +131,27 @@ void bullet_fire(Game *g, float x, float y, float vx, float vy, float size, bool
 void bullets_update(Game *g, float dt);
 void bullets_render(App *app, const Game *g, float ox, float oy);
 
+/* powerups.c */
+void powerup_maybe_drop(Game *g, float x, float y, bool big_enemy);
+void powerups_update(Game *g, float dt);
+void powerups_render(App *app, const Game *g, float ox, float oy);
+void player_render_shield(App *app, const Game *g, float ox, float oy);
+
+/* boss.c */
+void boss_start(Game *g);
+void boss_update(Game *g, float dt);
+void boss_render(App *app, const Game *g, float ox, float oy);
+void boss_render_bar(App *app, const Game *g);
+bool boss_hit_test(const Game *g, float x, float y, float extra);
+/* Returns true when this hit destroyed it. */
+bool boss_damage(Game *g, float amount, float x, float y);
+
+/* game.c */
+void game_damage_player(Game *g);
+
 /* enemies.c */
 void enemy_spawn(Game *g);
+void enemy_spawn_type(Game *g, EnemyType type, float x);
 void enemies_update(Game *g, float dt);
 void enemies_render(App *app, const Game *g, float ox, float oy);
 int enemy_score(EnemyType type);

@@ -187,6 +187,171 @@ def imperial_bomber():
     c.save("imperial_bomber.png", flip=True)
 
 
+def droid_control_ship():
+    """Clone-era boss: a huge droid carrier, a crescent hull around a core sphere."""
+    c = Canvas(520, 300)
+    HULL, DARK, PLATE = (168, 146, 112), (80, 64, 48), (138, 118, 90)
+    # Crescent hull built from two arcs.
+    outer, inner = [], []
+    for i in range(41):
+        a = math.radians(200 + i * 140 / 40)
+        outer.append((260 + 255 * math.cos(a), 300 + 270 * math.sin(a)))
+    for i in range(41):
+        a = math.radians(340 - i * 140 / 40)
+        inner.append((260 + 190 * math.cos(a), 300 + 205 * math.sin(a)))
+    c.poly(outer + inner, HULL, DARK, 2)
+    # Hull plates and hangar bays.
+    for k in range(4, 40, 4):
+        c.line([outer[k], inner[40 - k]], DARK, 1.5)
+    for k in (8, 14, 26, 32):
+        o, n = outer[k], inner[40 - k]
+        mx, my = (o[0] + n[0]) / 2, (o[1] + n[1]) / 2
+        c.ellipse(mx, my, 14, 9, (50, 40, 32), DARK)
+        c.glow(mx, my, 9, (255, 120, 50, 200))
+    # Central sphere with antenna.
+    c.ellipse(260, 190, 70, 70, PLATE, DARK, 2)
+    c.ellipse(260, 190, 48, 48, shade(PLATE, 0.8), DARK, 1)
+    for k in range(8):
+        a = k * math.pi / 4
+        c.line([(260 + 48 * math.cos(a), 190 + 48 * math.sin(a)),
+                (260 + 70 * math.cos(a), 190 + 70 * math.sin(a))], DARK, 1.5)
+    c.line([(260, 120), (260, 80)], DARK, 4)
+    c.ellipse(260, 78, 8, 8, (120, 100, 80), DARK)
+    c.glow(260, 190, 26, (255, 70, 30, 255))
+    c.ellipse(260, 190, 12, 12, (255, 210, 170))
+    # Turrets on the hull tips.
+    for x, y in ((52, 196), (468, 196), (120, 100), (400, 100)):
+        c.ellipse(x, y, 16, 16, (110, 94, 72), DARK, 1)
+        c.ellipse(x, y, 6, 6, (50, 40, 32))
+    c.save("boss_droid_carrier.png", flip=True)
+
+
+def imperial_dreadnought():
+    """Empire-era boss: a long armoured dreadnought with turret rows and a bridge."""
+    c = Canvas(380, 520)
+    G, DARK, LIGHT = (150, 154, 164), (50, 52, 60), (185, 188, 196)
+    c.poly([(190, 4), (300, 300), (330, 470), (250, 516), (130, 516), (50, 470), (80, 300)], G, DARK, 2)
+    c.poly([(190, 30), (260, 300), (272, 460), (108, 460), (120, 300)], LIGHT, DARK, 1)
+    c.line([(190, 20), (190, 470)], DARK, 1.5)
+    for y in range(80, 460, 32):
+        half = 18 + (y - 30) * 0.2
+        c.line([(190 - half, y), (190 + half, y)], DARK, 1)
+    # Side armour sponsons.
+    c.mirror_poly([(50, 470), (14, 420), (40, 330), (80, 300)], shade(G, 0.85), DARK, 1)
+    # Turret rows.
+    for k in range(6):
+        y = 160 + k * 50
+        off = 28 + k * 9
+        for x in (190 - off, 190 + off):
+            c.ellipse(x, y, 9, 9, (90, 94, 104), DARK, 1)
+            c.line([(x, y), (x, y - 16)], DARK, 2.5)
+    # Bridge tower near the stern.
+    c.poly([(150, 400), (230, 400), (240, 450), (140, 450)], (120, 124, 134), DARK, 1)
+    c.poly([(160, 380), (220, 380), (224, 404), (156, 404)], (100, 104, 114), DARK, 1)
+    c.line([(162, 390), (218, 390)], (170, 210, 255), 2)
+    # Engines.
+    for x in (150, 190, 230):
+        c.glow(x, 512, 14, (120, 200, 255, 255))
+        c.ellipse(x, 510, 8, 6, (220, 240, 255))
+    c.save("boss_dreadnought.png", flip=True)
+
+
+
+# ------------------------------------------------- Old Republic era (third war)
+
+def jedi_fighter():
+    """Player ship, Old Republic: cream-and-gold starfighter with curved wings."""
+    c = Canvas(170, 170)
+    CREAM, GOLD, DARK = (236, 226, 200), (214, 170, 60), (70, 60, 40)
+    # Curved forward-swept wings.
+    for side in (1, -1):
+        pts = []
+        for i in range(13):
+            t = i / 12
+            pts.append((85 + side * (14 + 70 * t), 110 - 60 * t * t + 10 * t))
+        pts += [(85 + side * 84, 70), (85 + side * 80, 120), (85 + side * 16, 140)]
+        c.poly(pts, CREAM, DARK)
+        c.line([(85 + side * 20, 120), (85 + side * 78, 76)], GOLD, 3)
+        c.line([(85 + side * 84, 60), (85 + side * 84, 96)], (110, 100, 80), 3)
+    c.poly([(85, 6), (100, 50), (104, 140), (92, 164), (78, 164), (66, 140), (70, 50)], CREAM, DARK)
+    c.poly([(85, 6), (92, 30), (78, 30)], GOLD)
+    c.poly([(72, 100), (98, 100), (100, 110), (70, 110)], GOLD)
+    c.poly([(85, 48), (94, 66), (91, 86), (79, 86), (76, 66)], (40, 60, 80), DARK)
+    c.poly([(85, 52), (89, 64), (83, 70), (81, 60)], (170, 210, 240))
+    c.glow(78, 164, 7, (255, 200, 90, 255))
+    c.glow(92, 164, 7, (255, 200, 90, 255))
+    c.save("jedi_fighter.png")
+
+
+def sith_fighter():
+    """Sith interceptor: black arrowhead with blade wings and red trim."""
+    c = Canvas(120, 110)
+    BLACK, RED, GREY = (40, 38, 46), (190, 30, 40), (95, 92, 104)
+    c.mirror_poly([(60, 40), (6, 6), (16, 60), (6, 104), (60, 76)], BLACK, GREY)
+    c.mirror_line([(60, 46), (12, 10)], RED, 2)
+    c.mirror_line([(60, 70), (12, 100)], RED, 2)
+    c.poly([(60, 2), (72, 40), (68, 96), (52, 96), (48, 40)], (60, 58, 68), GREY)
+    c.ellipse(60, 54, 9, 12, (20, 20, 24), RED, 1)
+    c.glow(60, 54, 6, (255, 40, 40, 220))
+    c.save("sith_fighter.png", flip=True)
+
+
+def sith_gunship():
+    """Heavy Sith gunship: angular dark hull with twin cannons."""
+    c = Canvas(150, 150)
+    BLACK, RED, GREY = (48, 44, 54), (180, 30, 40), (100, 96, 110)
+    c.poly([(75, 2), (130, 50), (146, 120), (100, 148), (50, 148), (4, 120), (20, 50)], BLACK, GREY, 1)
+    c.poly([(75, 24), (110, 60), (116, 112), (34, 112), (40, 60)], (64, 60, 72), GREY)
+    c.mirror_line([(75, 24), (20, 120)], RED, 2)
+    for x in (48, 102):
+        c.line([(x, 60), (x, 10)], GREY, 5)
+        c.ellipse(x, 66, 11, 11, (70, 66, 78), RED, 1)
+    c.glow(75, 90, 12, (255, 40, 60, 240))
+    c.ellipse(75, 90, 6, 6, (255, 180, 180))
+    c.save("sith_gunship.png", flip=True)
+
+
+def sith_bomber():
+    """Sith bomber: wide crescent of black plating with a red reactor."""
+    c = Canvas(220, 140)
+    BLACK, RED, GREY = (44, 40, 50), (170, 30, 40), (96, 92, 106)
+    outer, inner = [], []
+    for i in range(25):
+        a = math.radians(200 + i * 140 / 24)
+        outer.append((110 + 108 * math.cos(a), 150 + 140 * math.sin(a)))
+    for i in range(25):
+        a = math.radians(340 - i * 140 / 24)
+        inner.append((110 + 70 * math.cos(a), 150 + 96 * math.sin(a)))
+    c.poly(outer + inner, BLACK, GREY, 1)
+    for k in range(3, 24, 4):
+        c.line([outer[k], inner[24 - k]], RED, 1.5)
+    c.ellipse(110, 40, 22, 22, (70, 64, 76), GREY, 1)
+    c.glow(110, 40, 14, (255, 40, 50, 255))
+    c.ellipse(110, 40, 7, 7, (255, 200, 200))
+    c.save("sith_bomber.png", flip=True)
+
+
+def sith_warship():
+    """Old Republic boss: a jagged Sith warship with a burning reactor."""
+    c = Canvas(460, 360)
+    BLACK, RED, GREY = (46, 42, 52), (190, 30, 40), (104, 100, 114)
+    c.poly([(230, 4), (300, 90), (440, 140), (380, 220), (450, 330), (300, 290), (230, 356),
+            (160, 290), (10, 330), (80, 220), (20, 140), (160, 90)], BLACK, GREY, 2)
+    c.poly([(230, 40), (280, 110), (360, 160), (300, 220), (330, 280), (230, 250), (130, 280),
+            (160, 220), (100, 160), (180, 110)], (66, 60, 74), GREY, 1)
+    for pts in ([(230, 40), (230, 250)], [(100, 160), (360, 160)], [(130, 280), (300, 220)],
+                [(330, 280), (160, 220)]):
+        c.line(pts, RED, 2)
+    for x, y in ((60, 150), (400, 150), (80, 300), (380, 300), (170, 110), (290, 110)):
+        c.ellipse(x, y, 13, 13, (80, 74, 90), RED, 1)
+        c.line([(x, y), (x, y - 20)], GREY, 3)
+    c.glow(230, 180, 40, (255, 30, 40, 255))
+    c.ellipse(230, 180, 18, 18, (255, 190, 170))
+    for x in (180, 230, 280):
+        c.glow(x, 350, 12, (255, 80, 60, 230))
+    c.save("boss_sith_warship.png", flip=True)
+
+
 # ---------------------------------------------------------- planets & space
 
 def fbm(h, w, octaves=6, seed=0):
@@ -311,6 +476,8 @@ def main():
     droid_gunship()
     droid_bomber()
     imperial_bomber()
+    droid_control_ship()
+    imperial_dreadnought()
 
     # Clone-war era locations.
     nebula("neb_desert.jpg", [(120, 70, 30), (60, 30, 70)], 1)
@@ -335,6 +502,23 @@ def main():
     nebula("neb_imperial.jpg", [(90, 30, 120), (30, 40, 120)], 6, 0.6)
     planet("planet_moon.png", 560, [(0, (60, 60, 64)), (0.5, (120, 120, 125)), (0.8, (170, 170, 175)),
                                     (1, (90, 90, 95))], 21, atmo=(150, 150, 170))
+
+    # Old Republic era.
+    jedi_fighter()
+    sith_fighter()
+    sith_gunship()
+    sith_bomber()
+    sith_warship()
+    nebula("neb_jungle.jpg", [(30, 100, 60), (20, 80, 100)], 7)
+    planet("planet_jungle.png", 620, [(0, (20, 60, 30)), (0.45, (40, 110, 50)), (0.55, (70, 140, 60)),
+                                      (0.7, (30, 80, 120)), (1, (20, 50, 90))], 24, atmo=(140, 220, 160),
+           clouds=0.6)
+    nebula("neb_crystal.jpg", [(90, 40, 140), (30, 120, 150)], 8, 0.6)
+    planet("planet_crystal.png", 600, [(0, (60, 30, 110)), (0.45, (120, 80, 200)), (0.6, (120, 220, 240)),
+                                       (0.75, (230, 240, 255)), (1, (80, 50, 150))], 27, atmo=(170, 140, 255))
+    nebula("neb_tomb.jpg", [(130, 20, 30), (60, 20, 50)], 9)
+    planet("planet_tomb.png", 620, [(0, (40, 10, 12)), (0.5, (110, 30, 25)), (0.62, (160, 60, 40)),
+                                    (0.75, (70, 20, 20)), (1, (30, 8, 10))], 30, atmo=(255, 60, 60), bands=0.2)
 
 
 if __name__ == "__main__":

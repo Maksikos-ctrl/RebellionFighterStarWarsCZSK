@@ -57,17 +57,21 @@ static SDL_Texture *make_glow(SDL_Renderer *r)
 static const char *SHIP_FILES[SHIP_COUNT] = {
     "sprites/player.png", "sprites/enemy.png", "sprites/republic_fighter.png",
     "sprites/droid_fighter.png", "sprites/droid_gunship.png", "sprites/droid_bomber.png",
-    "sprites/imperial_bomber.png",
+    "sprites/imperial_bomber.png", "sprites/boss_droid_carrier.png", "sprites/boss_dreadnought.png",
+    "sprites/jedi_fighter.png", "sprites/sith_fighter.png", "sprites/sith_gunship.png",
+    "sprites/sith_bomber.png", "sprites/boss_sith_warship.png",
 };
 
 static const char *NEBULA_FILES[LOC_COUNT] = {
     "locations/neb_desert.jpg", "locations/neb_ocean.jpg", "locations/neb_foundry.jpg",
     "locations/neb_ice.jpg", "locations/neb_forest.jpg", "locations/neb_imperial.jpg",
+    "locations/neb_jungle.jpg", "locations/neb_crystal.jpg", "locations/neb_tomb.jpg",
 };
 
 static const char *PLANET_FILES[LOC_COUNT] = {
     "locations/planet_desert.png", "locations/planet_ocean.png", "locations/planet_lava.png",
     "locations/planet_ice.png", "locations/planet_gasgiant.png", "locations/planet_moon.png",
+    "locations/planet_jungle.png", "locations/planet_crystal.png", "locations/planet_tomb.png",
 };
 
 bool assets_load(App *app)

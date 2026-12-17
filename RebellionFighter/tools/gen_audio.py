@@ -393,6 +393,42 @@ VOICE_LINES_ERAS = {
 }
 
 
+# Added with the bosses update.
+VOICE_LINES_BOSSES = {
+    "vo_boss_republic": ("Droid carrier dropping out of hyperspace! Target the core!", "en-gb+m4", 40),
+    "vo_boss_empire": ("Imperial dreadnought on intercept course! All wings, attack!", "en-gb+m4", 40),
+    "vo_boss_down": ("Capital ship destroyed! Outstanding flying!", "en-us+m3", 45),
+}
+
+
+# Added with the Old Republic era.
+VOICE_LINES_OLD_REPUBLIC = {
+    "vo_start_jedi": ("Jedi wing, the Sith fleet has crossed into Republic space. Hold them back!",
+                      "en-gb+m4", 40),
+    "vo_boss_sith": ("Sith warship dropping in! Hit its reactor core!", "en-gb+m4", 40),
+}
+
+
+def sfx_powerup():
+    parts = []
+    for f in (523, 659, 784, 1047):
+        n = int(0.07 * SR)
+        t = np.arange(n) / SR
+        parts.append((np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 12))
+    x = np.concatenate(parts)
+    shimmer = bandpass(rng.standard_normal(len(x)), 4000, 9000) * np.linspace(0, 0.2, len(x))
+    return x + shimmer
+
+
+def sfx_shield_hit():
+    n = int(0.35 * SR)
+    t = np.arange(n) / SR
+    f = 300 + 500 * np.exp(-t * 10)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 9)
+    x += np.sin(2 * np.pi * np.cumsum(f * 2.02) / SR) * np.exp(-t * 14) * 0.5
+    return x
+
+
 def radio(x):
     """Cockpit radio: band-limited, slightly crunchy, with static and click in/out."""
     x = bandpass(x, 350, 3200, 3)
@@ -466,6 +502,16 @@ def main():
     battle_theme("music_battle_2.ogg", "E3", [(0, "m"), (1, ""), (-2, ""), (-4, "m")], 156, 23)
 
     for name, (text, voice, pitch) in VOICE_LINES_ERAS.items():
+        make_voice(name, text, voice, pitch)
+
+    save_wav(sfx_powerup(), "powerup.wav", 0.6)
+    save_wav(sfx_shield_hit(), "shield_hit.wav", 0.6)
+    save_wav(sfx_explosion(4.0, 35), "explosion_boss.wav", 1.0)
+    for name, (text, voice, pitch) in VOICE_LINES_BOSSES.items():
+        make_voice(name, text, voice, pitch)
+
+    battle_theme("music_battle_3.ogg", "C3", [(0, "m"), (-4, ""), (-2, ""), (-5, "")], 132, 31)
+    for name, (text, voice, pitch) in VOICE_LINES_OLD_REPUBLIC.items():
         make_voice(name, text, voice, pitch)
 
 
