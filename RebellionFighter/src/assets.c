@@ -57,7 +57,7 @@ static SDL_Texture *make_glow(SDL_Renderer *r)
 static const char *SHIP_FILES[SHIP_COUNT] = {
     "sprites/player.png", "sprites/enemy.png", "sprites/republic_fighter.png",
     "sprites/droid_fighter.png", "sprites/droid_gunship.png", "sprites/droid_bomber.png",
-    "sprites/imperial_bomber.png",
+    "sprites/imperial_bomber.png", "sprites/boss_droid_carrier.png", "sprites/boss_dreadnought.png",
 };
 
 static const char *NEBULA_FILES[LOC_COUNT] = {

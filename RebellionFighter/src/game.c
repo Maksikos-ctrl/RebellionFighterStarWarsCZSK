@@ -71,11 +71,20 @@ static bool hit(float ax, float ay, float bx, float by, float r)
     return dx * dx + dy * dy < r * r;
 }
 
-static void damage_player(Game *g)
+void game_damage_player(Game *g)
 {
     Player *p = &g->player;
     if (!p->alive || p->invuln > 0)
         return;
+    if (p->shield_hits > 0) {
+        /* The shield takes the hit instead of the hull. */
+        p->shield_hits--;
+        p->invuln = 0.3f;
+        particles_sparks(p->x, p->y, 80, 200, 255);
+        game_add_shake(g, 4);
+        audio_play(SFX_SHIELD_HIT);
+        return;
+    }
     p->lives--;
     g->hurt_flash = 0.35f;
     game_add_shake(g, 14);
@@ -94,6 +103,22 @@ static void damage_player(Game *g)
     }
 }
 
+static void advance_wave(Game *g)
+{
+    g->wave++;
+    g->wave_kills = 0;
+    audio_play(VO_WAVE_CLEARED);
+    if (location_for_wave(g->wave) != g->location) {
+        /* Sector cleared: jump to the next planet. */
+        g->jump = JUMP_TIME;
+        g->jump_swapped = false;
+        audio_play(SFX_WHOOSH);
+    } else {
+        g->banner = 2.5f;
+        audio_play(SFX_ALARM);
+    }
+}
+
 static void kill_enemy(Game *g, Enemy *e)
 {
     e->active = false;
@@ -104,20 +129,17 @@ static void kill_enemy(Game *g, Enemy *e)
     particles_explosion(e->x, e->y, e->type == ENEMY_BOMBER ? 1.8f : big ? 1.3f : 0.9f);
     game_add_shake(g, big ? 12 : 5);
     audio_play(big ? SFX_EXPLOSION_BIG : SFX_EXPLOSION);
+    powerup_maybe_drop(g, e->x, e->y, big);
 
+    /* During a boss fight, escort kills don't move the waves on. */
+    if (g->boss.active)
+        return;
     if (g->wave_kills >= kills_for_wave(g->wave)) {
-        g->wave++;
         g->wave_kills = 0;
-        audio_play(VO_WAVE_CLEARED);
-        if (location_for_wave(g->wave) != g->location) {
-            /* Sector cleared: jump to the next planet. */
-            g->jump = JUMP_TIME;
-            g->jump_swapped = false;
-            audio_play(SFX_WHOOSH);
-        } else {
-            g->banner = 2.5f;
-            audio_play(SFX_ALARM);
-        }
+        if (g->wave % WAVES_PER_LOCATION == 0)
+            boss_start(g);      /* last wave of a planet: its capital ship arrives */
+        else
+            advance_wave(g);
     }
 }
 
@@ -143,13 +165,25 @@ static void collisions(Game *g)
                     break;
                 }
             }
+            if (b->active && boss_hit_test(g, b->x, b->y, 0)) {
+                b->active = false;
+                audio_play(SFX_HIT);
+                if (boss_damage(g, 1, b->x, b->y)) {
+                    int bonus = 5000 * ((g->wave - 1) / WAVES_PER_LOCATION + 1);
+                    g->score += bonus;
+                    audio_play(VO_BOSS_DOWN);
+                }
+            }
         } else if (p->alive && hit(b->x, b->y, p->x, p->y, PLAYER_RADIUS)) {
             b->active = false;
             particles_sparks(b->x, b->y, g->era->enemy_laser.r, g->era->enemy_laser.g,
                              g->era->enemy_laser.b);
-            damage_player(g);
+            game_damage_player(g);
         }
     }
+
+    if (p->alive && p->invuln <= 0 && boss_hit_test(g, p->x, p->y, PLAYER_RADIUS * 0.5f))
+        game_damage_player(g);
 
     /* Ramming an enemy hurts both. */
     for (int j = 0; j < MAX_ENEMIES; j++) {
@@ -157,7 +191,7 @@ static void collisions(Game *g)
         if (e->active && p->alive && p->invuln <= 0 &&
             hit(e->x, e->y, p->x, p->y, PLAYER_RADIUS + enemy_radius(e->type) * 0.8f)) {
             kill_enemy(g, e);
-            damage_player(g);
+            game_damage_player(g);
         }
     }
 }
@@ -200,13 +234,19 @@ void game_update(App *app, Game *g, float dt)
     player_update(app, g, dt);
 
     g->spawn_timer -= dt;
-    if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && g->player.alive) {
+    if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && !g->boss.active &&
+        g->player.alive) {
         enemy_spawn(g);
         g->spawn_timer = spawn_interval(g->wave) * frand(0.7f, 1.3f);
     }
 
+    bool boss_was_active = g->boss.active;
+    boss_update(g, dt);
+    if (boss_was_active && !g->boss.active)
+        advance_wave(g);   /* capital ship destroyed: on to the next planet */
     enemies_update(g, dt);
     bullets_update(g, dt);
+    powerups_update(g, dt);
     collisions(g);
     particles_update(dt);
 
@@ -242,6 +282,22 @@ static void render_hud(App *app, const Game *g)
         SDL_SetTextureAlphaMod(t, 255);
     }
 
+    /* Active power-ups under the hearts. */
+    int py = 56;
+    if (g->player.shield_hits > 0) {
+        snprintf(buf, sizeof buf, "SHIELD x%d", g->player.shield_hits);
+        text_draw(r, app->assets.font_small, buf, SCREEN_W - 20, py, (SDL_Color){80, 200, 255, 255},
+                  ALIGN_RIGHT);
+        py += 24;
+    }
+    if (g->player.double_time > 0) {
+        snprintf(buf, sizeof buf, "TRIPLE LASER %ds", (int)g->player.double_time + 1);
+        text_draw(r, app->assets.font_small, buf, SCREEN_W - 20, py, (SDL_Color){255, 140, 80, 255},
+                  ALIGN_RIGHT);
+    }
+
+    boss_render_bar(app, g);
+
     if (g->banner > 0 && g->jump <= 0) {
         Uint8 a = (Uint8)(clampf(g->banner, 0, 1) * 255);
         bool new_place = (g->wave - 1) % WAVES_PER_LOCATION == 0;
@@ -273,9 +329,12 @@ void game_render(App *app, Game *g)
     }
 
     starfield_render(app, ox, oy);
+    boss_render(app, g, ox, oy);
     enemies_render(app, g, ox, oy);
+    powerups_render(app, g, ox, oy);
     bullets_render(app, g, ox, oy);
     player_render(app, g, ox, oy);
+    player_render_shield(app, g, ox, oy);
     particles_render(app, ox, oy);
 
     /* Hyperspace flash in the middle of a jump. */

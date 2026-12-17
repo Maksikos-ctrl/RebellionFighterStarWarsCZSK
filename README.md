@@ -4,9 +4,13 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ![Screenshots: war selection, Clone Wars and Empire eras](RebellionFighter/docs/screenshots.png)
 
+![Screenshots: bosses and power-ups](RebellionFighter/docs/screenshots_bosses.png)
+
 ## Features
 
 - Two wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada) and **Age of the Empire** (rebel fighter vs. imperial squadrons), each with its own ships, laser colours and music
+- A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought) with three attack phases, escorts and a chain-explosion death
+- Power-ups dropped by enemies: shield (absorbs 3 hits), triple laser, hull repair
 - Three locations per war (desert, ocean and lava worlds; ice planet, ringed gas giant, imperial moon) with hyperspace jumps between them every three waves
 - Opening story crawl drawn in perspective (`SDL_RenderGeometry`)
 - Main menu, pause, game over screen and a saved high score
@@ -97,6 +101,8 @@ RebellionFighter/
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
 │   ├── player.c      player ship
 │   ├── enemies.c     enemy types and their behaviour
+│   ├── boss.c        capital ship bosses
+│   ├── powerups.c    shield, triple laser, repair
 │   ├── bullets.c     lasers
 │   ├── particles.c   explosions, sparks, engine trails
 │   └── starfield.c   parallax background
@@ -115,7 +121,7 @@ RebellionFighter/
 
 ## Testing shortcuts
 
-`RF_START_WAVE=7 ./rebellion-fighter` starts at a later wave, `RF_QUICK_WAVES=1` ends each wave after 3 kills (handy for checking the hyperspace jumps).
+`RF_START_WAVE=7 ./rebellion-fighter` starts at a later wave, `RF_QUICK_WAVES=1` ends each wave after 3 kills and gives bosses only 20 hull points (handy for checking bosses and hyperspace jumps).
 
 ## Audio
 

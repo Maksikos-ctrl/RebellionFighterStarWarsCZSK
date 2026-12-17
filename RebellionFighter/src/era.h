@@ -31,6 +31,11 @@ typedef struct Era {
     SDL_Color enemy_tint[ENEMY_TYPE_COUNT];
     Music music_a, music_b;
     Sfx vo_start;
+    ShipSprite boss_ship;
+    const char *boss_name;
+    float boss_width;     /* on-screen width in pixels */
+    float boss_gun_x;     /* side turrets, as a fraction of the width from the centre */
+    Sfx vo_boss;
     Location locations[LOCATIONS_PER_ERA];
 } Era;
 

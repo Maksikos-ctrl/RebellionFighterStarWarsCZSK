@@ -15,6 +15,9 @@ typedef enum {
     SFX_MENU_SELECT,
     SFX_ALARM,
     SFX_WHOOSH,
+    SFX_POWERUP,
+    SFX_SHIELD_HIT,
+    SFX_EXPLOSION_BOSS,
     /* Radio voice lines: played one at a time on their own channel. */
     VO_START,
     VO_START_REPUBLIC,
@@ -25,6 +28,9 @@ typedef enum {
     VO_GUNSHIP,
     VO_BOMBER,
     VO_GAME_OVER,
+    VO_BOSS_REPUBLIC,
+    VO_BOSS_EMPIRE,
+    VO_BOSS_DOWN,
     SFX_COUNT
 } Sfx;
 

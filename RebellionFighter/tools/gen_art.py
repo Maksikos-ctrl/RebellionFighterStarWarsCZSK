@@ -187,6 +187,75 @@ def imperial_bomber():
     c.save("imperial_bomber.png", flip=True)
 
 
+def droid_control_ship():
+    """Clone-era boss: a huge droid carrier, a crescent hull around a core sphere."""
+    c = Canvas(520, 300)
+    HULL, DARK, PLATE = (168, 146, 112), (80, 64, 48), (138, 118, 90)
+    # Crescent hull built from two arcs.
+    outer, inner = [], []
+    for i in range(41):
+        a = math.radians(200 + i * 140 / 40)
+        outer.append((260 + 255 * math.cos(a), 300 + 270 * math.sin(a)))
+    for i in range(41):
+        a = math.radians(340 - i * 140 / 40)
+        inner.append((260 + 190 * math.cos(a), 300 + 205 * math.sin(a)))
+    c.poly(outer + inner, HULL, DARK, 2)
+    # Hull plates and hangar bays.
+    for k in range(4, 40, 4):
+        c.line([outer[k], inner[40 - k]], DARK, 1.5)
+    for k in (8, 14, 26, 32):
+        o, n = outer[k], inner[40 - k]
+        mx, my = (o[0] + n[0]) / 2, (o[1] + n[1]) / 2
+        c.ellipse(mx, my, 14, 9, (50, 40, 32), DARK)
+        c.glow(mx, my, 9, (255, 120, 50, 200))
+    # Central sphere with antenna.
+    c.ellipse(260, 190, 70, 70, PLATE, DARK, 2)
+    c.ellipse(260, 190, 48, 48, shade(PLATE, 0.8), DARK, 1)
+    for k in range(8):
+        a = k * math.pi / 4
+        c.line([(260 + 48 * math.cos(a), 190 + 48 * math.sin(a)),
+                (260 + 70 * math.cos(a), 190 + 70 * math.sin(a))], DARK, 1.5)
+    c.line([(260, 120), (260, 80)], DARK, 4)
+    c.ellipse(260, 78, 8, 8, (120, 100, 80), DARK)
+    c.glow(260, 190, 26, (255, 70, 30, 255))
+    c.ellipse(260, 190, 12, 12, (255, 210, 170))
+    # Turrets on the hull tips.
+    for x, y in ((52, 196), (468, 196), (120, 100), (400, 100)):
+        c.ellipse(x, y, 16, 16, (110, 94, 72), DARK, 1)
+        c.ellipse(x, y, 6, 6, (50, 40, 32))
+    c.save("boss_droid_carrier.png", flip=True)
+
+
+def imperial_dreadnought():
+    """Empire-era boss: a long armoured dreadnought with turret rows and a bridge."""
+    c = Canvas(380, 520)
+    G, DARK, LIGHT = (150, 154, 164), (50, 52, 60), (185, 188, 196)
+    c.poly([(190, 4), (300, 300), (330, 470), (250, 516), (130, 516), (50, 470), (80, 300)], G, DARK, 2)
+    c.poly([(190, 30), (260, 300), (272, 460), (108, 460), (120, 300)], LIGHT, DARK, 1)
+    c.line([(190, 20), (190, 470)], DARK, 1.5)
+    for y in range(80, 460, 32):
+        half = 18 + (y - 30) * 0.2
+        c.line([(190 - half, y), (190 + half, y)], DARK, 1)
+    # Side armour sponsons.
+    c.mirror_poly([(50, 470), (14, 420), (40, 330), (80, 300)], shade(G, 0.85), DARK, 1)
+    # Turret rows.
+    for k in range(6):
+        y = 160 + k * 50
+        off = 28 + k * 9
+        for x in (190 - off, 190 + off):
+            c.ellipse(x, y, 9, 9, (90, 94, 104), DARK, 1)
+            c.line([(x, y), (x, y - 16)], DARK, 2.5)
+    # Bridge tower near the stern.
+    c.poly([(150, 400), (230, 400), (240, 450), (140, 450)], (120, 124, 134), DARK, 1)
+    c.poly([(160, 380), (220, 380), (224, 404), (156, 404)], (100, 104, 114), DARK, 1)
+    c.line([(162, 390), (218, 390)], (170, 210, 255), 2)
+    # Engines.
+    for x in (150, 190, 230):
+        c.glow(x, 512, 14, (120, 200, 255, 255))
+        c.ellipse(x, 510, 8, 6, (220, 240, 255))
+    c.save("boss_dreadnought.png", flip=True)
+
+
 # ---------------------------------------------------------- planets & space
 
 def fbm(h, w, octaves=6, seed=0):
@@ -311,6 +380,8 @@ def main():
     droid_gunship()
     droid_bomber()
     imperial_bomber()
+    droid_control_ship()
+    imperial_dreadnought()
 
     # Clone-war era locations.
     nebula("neb_desert.jpg", [(120, 70, 30), (60, 30, 70)], 1)

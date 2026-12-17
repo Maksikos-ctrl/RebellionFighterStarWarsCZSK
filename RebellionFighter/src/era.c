@@ -29,6 +29,11 @@ const Era ERAS[ERA_COUNT] = {
         .music_a = MUSIC_BATTLE_2,
         .music_b = MUSIC_BATTLE_1,
         .vo_start = VO_START_REPUBLIC,
+        .boss_ship = SHIP_BOSS_CARRIER,
+        .boss_name = "DROID CARRIER",
+        .boss_width = 520,
+        .boss_gun_x = 0.4f,
+        .vo_boss = VO_BOSS_REPUBLIC,
         .locations = {
             {"DESERT WORLD TARRAK", "The droid armada lands on the dunes", LOC_DESERT, 0.78f, 0.59f},
             {"OCEAN WORLD KELMARA", "Defend the cloning facilities", LOC_OCEAN, 0.22f, 0.56f},
@@ -61,6 +66,11 @@ const Era ERAS[ERA_COUNT] = {
         .music_a = MUSIC_BATTLE_1,
         .music_b = MUSIC_BATTLE_2,
         .vo_start = VO_START,
+        .boss_ship = SHIP_BOSS_DREADNOUGHT,
+        .boss_name = "IMPERIAL DREADNOUGHT",
+        .boss_width = 270,
+        .boss_gun_x = 0.28f,
+        .vo_boss = VO_BOSS_EMPIRE,
         .locations = {
             {"ICE PLANET HOSKA", "Cover the evacuation of the rebel base", LOC_ICE, 0.25f, 0.59f},
             {"GAS GIANT YAVREN", "Hide the fleet in the storm bands", LOC_FOREST, 0.72f, 0.52f},

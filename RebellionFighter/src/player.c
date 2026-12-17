@@ -47,6 +47,11 @@ void player_update(App *app, Game *g, float dt)
         float side = p->gun ? 1.0f : -1.0f;
         float wing = PLAYER_W * 0.46f * (1.0f - 0.3f * SDL_fabsf(p->bank));
         bullet_fire(g, p->x + side * wing, p->y - 10, 0, -950, 1.0f, true);
+        if (p->double_time > 0) {
+            /* Triple laser: a centre shot plus two angled ones. */
+            bullet_fire(g, p->x, p->y - 40, 0, -1000, 1.0f, true);
+            bullet_fire(g, p->x - side * wing, p->y - 10, -side * 170, -930, 1.0f, true);
+        }
         audio_play(SFX_LASER_PLAYER);
         p->gun ^= 1;
         p->fire_cd = FIRE_COOLDOWN;

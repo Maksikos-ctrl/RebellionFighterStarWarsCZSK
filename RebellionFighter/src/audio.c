@@ -7,18 +7,38 @@
 #define MUSIC_VOLUME 80
 #define MUSIC_DUCKED 40   /* music gets quieter while someone talks on the radio */
 
-static const char *SFX_FILES[SFX_COUNT] = {
-    "audio/laser_player.wav", "audio/laser_enemy.wav", "audio/laser_heavy.wav",
-    "audio/explosion.wav", "audio/explosion_big.wav", "audio/hit.wav", "audio/hurt.wav",
-    "audio/menu_move.wav", "audio/menu_select.wav", "audio/alarm.wav", "audio/whoosh.wav",
-    "audio/vo_start.ogg", "audio/vo_start_republic.ogg", "audio/vo_jump.ogg",
-    "audio/vo_wave_incoming.ogg", "audio/vo_wave_cleared.ogg",
-    "audio/vo_hit.ogg", "audio/vo_gunship.ogg", "audio/vo_bomber.ogg", "audio/vo_game_over.ogg",
-};
+typedef struct {
+    const char *file;
+    int volume;   /* 0..128 */
+} SfxInfo;
 
-static const int SFX_VOLUME[SFX_COUNT] = {
-    40, 50, 70, 100, 128, 60, 110, 60, 80, 70, 70,
-    128, 128, 128, 128, 128, 128, 128, 128, 128,
+static const SfxInfo SFX[SFX_COUNT] = {
+    [SFX_LASER_PLAYER]   = {"audio/laser_player.wav", 40},
+    [SFX_LASER_ENEMY]    = {"audio/laser_enemy.wav", 50},
+    [SFX_LASER_HEAVY]    = {"audio/laser_heavy.wav", 70},
+    [SFX_EXPLOSION]      = {"audio/explosion.wav", 100},
+    [SFX_EXPLOSION_BIG]  = {"audio/explosion_big.wav", 128},
+    [SFX_HIT]            = {"audio/hit.wav", 60},
+    [SFX_HURT]           = {"audio/hurt.wav", 110},
+    [SFX_MENU_MOVE]      = {"audio/menu_move.wav", 60},
+    [SFX_MENU_SELECT]    = {"audio/menu_select.wav", 80},
+    [SFX_ALARM]          = {"audio/alarm.wav", 70},
+    [SFX_WHOOSH]         = {"audio/whoosh.wav", 70},
+    [SFX_POWERUP]        = {"audio/powerup.wav", 90},
+    [SFX_SHIELD_HIT]     = {"audio/shield_hit.wav", 90},
+    [SFX_EXPLOSION_BOSS] = {"audio/explosion_boss.wav", 128},
+    [VO_START]           = {"audio/vo_start.ogg", 128},
+    [VO_START_REPUBLIC]  = {"audio/vo_start_republic.ogg", 128},
+    [VO_JUMP]            = {"audio/vo_jump.ogg", 128},
+    [VO_WAVE_INCOMING]   = {"audio/vo_wave_incoming.ogg", 128},
+    [VO_WAVE_CLEARED]    = {"audio/vo_wave_cleared.ogg", 128},
+    [VO_HIT]             = {"audio/vo_hit.ogg", 128},
+    [VO_GUNSHIP]         = {"audio/vo_gunship.ogg", 128},
+    [VO_BOMBER]          = {"audio/vo_bomber.ogg", 128},
+    [VO_GAME_OVER]       = {"audio/vo_game_over.ogg", 128},
+    [VO_BOSS_REPUBLIC]   = {"audio/vo_boss_republic.ogg", 128},
+    [VO_BOSS_EMPIRE]     = {"audio/vo_boss_empire.ogg", 128},
+    [VO_BOSS_DOWN]       = {"audio/vo_boss_down.ogg", 128},
 };
 
 static const char *MUSIC_FILES[MUSIC_COUNT] = {
@@ -44,11 +64,11 @@ bool audio_init(void)
     Mix_ReserveChannels(1); /* channel 0 is only for voice lines */
 
     for (int i = 0; i < SFX_COUNT; i++) {
-        chunks[i] = Mix_LoadWAV(asset_path(SFX_FILES[i]));
+        chunks[i] = Mix_LoadWAV(asset_path(SFX[i].file));
         if (chunks[i])
-            Mix_VolumeChunk(chunks[i], SFX_VOLUME[i]);
+            Mix_VolumeChunk(chunks[i], SFX[i].volume);
         else
-            fprintf(stderr, "Missing sound %s: %s\n", SFX_FILES[i], Mix_GetError());
+            fprintf(stderr, "Missing sound %s: %s\n", SFX[i].file, Mix_GetError());
     }
     for (int i = 1; i < MUSIC_COUNT; i++) {
         tracks[i] = Mix_LoadMUS(asset_path(MUSIC_FILES[i]));
