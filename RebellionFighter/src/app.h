@@ -27,6 +27,7 @@ typedef struct {
     SDL_Texture *player;
     SDL_Texture *enemy;
     SDL_Texture *heart;
+    SDL_Texture *heart_half;
     SDL_Texture *background;
     SDL_Texture *glow;      /* generated soft radial sprite used for lights */
     TTF_Font *font_small;

@@ -4,9 +4,9 @@
 #include "starfield.h"
 #include "text.h"
 #include "util.h"
+#include "audio.h"
 
 #define PLAYER_RADIUS 26.0f
-#define ENEMY_RADIUS 36.0f
 
 static int kills_for_wave(int wave) { return 8 + wave * 4; }
 
@@ -21,9 +21,14 @@ void game_reset(Game *g)
     *g = (Game){0};
     player_reset(&g->player);
     g->wave = 1;
+    /* For testing: RF_START_WAVE=5 starts at wave 5. */
+    const char *start = SDL_getenv("RF_START_WAVE");
+    if (start && SDL_atoi(start) > 1)
+        g->wave = SDL_atoi(start);
     g->banner = 2.5f;
     g->spawn_timer = 1.5f;
     particles_clear();
+    audio_play(VO_START);
 }
 
 void game_add_shake(Game *g, float amount)
@@ -56,8 +61,12 @@ static void damage_player(Game *g)
         g->death_timer = 0;
         particles_explosion(p->x, p->y, 1.6f);
         game_add_shake(g, 26);
+        audio_play(SFX_EXPLOSION_BIG);
+        audio_play(VO_GAME_OVER);
     } else {
         p->invuln = 2.0f;
+        audio_play(SFX_HURT);
+        audio_play(VO_HIT);
     }
 }
 
@@ -67,13 +76,18 @@ static void kill_enemy(Game *g, Enemy *e)
     g->score += enemy_score(e->type) * g->wave;
     g->kills++;
     g->wave_kills++;
-    particles_explosion(e->x, e->y, e->type == ENEMY_GUNNER ? 1.3f : 0.9f);
-    game_add_shake(g, e->type == ENEMY_GUNNER ? 10 : 5);
+    bool big = e->type == ENEMY_GUNNER || e->type == ENEMY_BOMBER;
+    particles_explosion(e->x, e->y, e->type == ENEMY_BOMBER ? 1.8f : big ? 1.3f : 0.9f);
+    game_add_shake(g, big ? 12 : 5);
+    audio_play(big ? SFX_EXPLOSION_BIG : SFX_EXPLOSION);
 
     if (g->wave_kills >= kills_for_wave(g->wave)) {
         g->wave++;
         g->wave_kills = 0;
         g->banner = 2.5f;
+        audio_play(VO_WAVE_CLEARED);
+        audio_play(SFX_ALARM);
+        audio_music(g->wave >= 4 ? MUSIC_BATTLE_2 : MUSIC_BATTLE_1);
     }
 }
 
@@ -88,11 +102,12 @@ static void collisions(Game *g)
         if (b->from_player) {
             for (int j = 0; j < MAX_ENEMIES; j++) {
                 Enemy *e = &g->enemies[j];
-                float rad = e->type == ENEMY_GUNNER ? ENEMY_RADIUS * 1.25f : ENEMY_RADIUS;
+                float rad = enemy_radius(e->type);
                 if (e->active && hit(b->x, b->y, e->x, e->y, rad)) {
                     b->active = false;
                     particles_sparks(b->x, b->y, 255, 120, 80);
                     e->flash = 0.08f;
+                    audio_play(SFX_HIT);
                     if (--e->hp <= 0)
                         kill_enemy(g, e);
                     break;
@@ -109,7 +124,7 @@ static void collisions(Game *g)
     for (int j = 0; j < MAX_ENEMIES; j++) {
         Enemy *e = &g->enemies[j];
         if (e->active && p->alive && p->invuln <= 0 &&
-            hit(e->x, e->y, p->x, p->y, PLAYER_RADIUS + ENEMY_RADIUS * 0.8f)) {
+            hit(e->x, e->y, p->x, p->y, PLAYER_RADIUS + enemy_radius(e->type) * 0.8f)) {
             kill_enemy(g, e);
             damage_player(g);
         }
@@ -154,12 +169,15 @@ static void render_hud(App *app, const Game *g)
     snprintf(buf, sizeof buf, "WAVE %d", g->wave);
     text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 18, gold, ALIGN_CENTER);
 
-    for (int i = 0; i < 3; i++) {
-        SDL_Rect dst = {SCREEN_W - 50 - i * 40, 16, 32, 32};
-        SDL_SetTextureAlphaMod(app->assets.heart, i < g->player.lives ? 255 : 50);
-        SDL_RenderCopy(r, app->assets.heart, NULL, &dst);
+    for (int i = 0; i < PLAYER_MAX_HP / 2; i++) {
+        /* Hearts fill from the left; each one is worth two hits. */
+        int left = g->player.lives - 2 * i;
+        SDL_Rect dst = {SCREEN_W - 50 - (PLAYER_MAX_HP / 2 - 1 - i) * 40, 16, 32, 32};
+        SDL_Texture *t = left == 1 ? app->assets.heart_half : app->assets.heart;
+        SDL_SetTextureAlphaMod(t, left > 0 ? 255 : 50);
+        SDL_RenderCopy(r, t, NULL, &dst);
+        SDL_SetTextureAlphaMod(t, 255);
     }
-    SDL_SetTextureAlphaMod(app->assets.heart, 255);
 
     if (g->banner > 0) {
         float a = clampf(g->banner, 0, 1);

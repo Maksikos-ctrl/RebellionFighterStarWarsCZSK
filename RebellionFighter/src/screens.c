@@ -4,6 +4,7 @@
 #include "starfield.h"
 #include "text.h"
 #include "util.h"
+#include "audio.h"
 
 static const SDL_Color WHITE = {255, 255, 255, 255};
 static const SDL_Color GOLD = {255, 220, 90, 255};
@@ -155,10 +156,16 @@ void menu_update(App *app, float dt)
     particles_update(dt);
 
     if (input_pressed(in, SDL_SCANCODE_UP, SDL_SCANCODE_W) ||
-        input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S))
+        input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S)) {
         menu_sel ^= 1;
-    if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE))
+        audio_play(SFX_MENU_MOVE);
+    }
+    if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
+        audio_play(SFX_MENU_SELECT);
+        if (menu_sel == 0)
+            audio_play(SFX_WHOOSH);
         app_set_state(app, menu_sel == 0 ? STATE_PLAY : STATE_QUIT);
+    }
     else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN))
         app_set_state(app, STATE_QUIT);
 }
@@ -196,7 +203,7 @@ void menu_render(App *app)
                      SDL_sinf(menu_t * 0.9f) * 0.5f, 1.0f, 255);
 
     text_draw(r, app->assets.font_small,
-              "Arrows/WASD - fly     Space - fire     Esc - pause     F1 - FPS     F11 - fullscreen",
+              "Arrows/WASD - fly    Space - fire    Esc - pause    M - sound    F1 - FPS    F11 - fullscreen",
               SCREEN_W / 2, SCREEN_H - 40, GREY, ALIGN_CENTER);
 }
 
@@ -209,8 +216,10 @@ void pause_update(App *app, float dt)
     (void)dt;
     const Input *in = &app->input;
     if (input_pressed(in, SDL_SCANCODE_UP, SDL_SCANCODE_W) ||
-        input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S))
+        input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S)) {
         pause_sel ^= 1;
+        audio_play(SFX_MENU_MOVE);
+    }
     if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P)) {
         pause_sel = 0;
         app_set_state(app, STATE_PLAY);

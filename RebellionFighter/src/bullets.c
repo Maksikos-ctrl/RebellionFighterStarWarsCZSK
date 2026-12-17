@@ -1,12 +1,12 @@
 #include "game.h"
 #include "util.h"
 
-void bullet_fire(Game *g, float x, float y, float vx, float vy, bool from_player)
+void bullet_fire(Game *g, float x, float y, float vx, float vy, float size, bool from_player)
 {
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g->bullets[i];
         if (!b->active) {
-            *b = (Bullet){x, y, vx, vy, from_player, true};
+            *b = (Bullet){x, y, vx, vy, size, from_player, true};
             return;
         }
     }
@@ -36,20 +36,23 @@ void bullets_render(App *app, const Game *g, float ox, float oy)
         const Bullet *b = &g->bullets[i];
         if (!b->active)
             continue;
-        Uint8 cr = b->from_player ? 255 : 90;
-        Uint8 cg = b->from_player ? 50 : 255;
-        Uint8 cb = b->from_player ? 40 : 100;
+        /* Red: player. Green: enemy laser. Orange: heavy enemy bolt. */
+        bool heavy = !b->from_player && b->size > 1.2f;
+        Uint8 cr = b->from_player ? 255 : heavy ? 255 : 90;
+        Uint8 cg = b->from_player ? 50 : heavy ? 140 : 255;
+        Uint8 cb = b->from_player ? 40 : heavy ? 30 : 100;
         double angle = SDL_atan2(b->vy, b->vx) * 180.0 / PI_F + 90.0;
         float x = b->x + ox, y = b->y + oy;
 
         SDL_SetTextureColorMod(glow, cr, cg, cb);
         SDL_SetTextureAlphaMod(glow, 200);
-        SDL_Rect outer = {(int)(x - 14), (int)(y - 36), 28, 72};
+        float s = b->size;
+        SDL_Rect outer = {(int)(x - 14 * s), (int)(y - 36 * s), (int)(28 * s), (int)(72 * s)};
         SDL_RenderCopyEx(r, glow, NULL, &outer, angle, NULL, SDL_FLIP_NONE);
 
         SDL_SetTextureColorMod(glow, 255, 255, 255);
         SDL_SetTextureAlphaMod(glow, 255);
-        SDL_Rect core = {(int)(x - 5), (int)(y - 24), 10, 48};
+        SDL_Rect core = {(int)(x - 5 * s), (int)(y - 24 * s), (int)(10 * s), (int)(48 * s)};
         SDL_RenderCopyEx(r, glow, NULL, &core, angle, NULL, SDL_FLIP_NONE);
         SDL_RenderCopyEx(r, glow, NULL, &core, angle, NULL, SDL_FLIP_NONE);
     }

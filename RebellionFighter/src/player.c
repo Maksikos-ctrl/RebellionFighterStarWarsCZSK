@@ -1,6 +1,7 @@
 #include "game.h"
 #include "particles.h"
 #include "util.h"
+#include "audio.h"
 
 #define PLAYER_SPEED 520.0f
 #define PLAYER_W 96
@@ -12,7 +13,7 @@ void player_reset(Player *p)
     *p = (Player){0};
     p->x = SCREEN_W / 2.0f;
     p->y = SCREEN_H - 110.0f;
-    p->lives = 3;
+    p->lives = PLAYER_MAX_HP;
     p->alive = true;
     p->invuln = 1.5f;
 }
@@ -44,7 +45,8 @@ void player_update(App *app, Game *g, float dt)
     if (input_down(in, SDL_SCANCODE_SPACE, SDL_SCANCODE_J) && p->fire_cd <= 0) {
         float side = p->gun ? 1.0f : -1.0f;
         float wing = PLAYER_W * 0.46f * (1.0f - 0.3f * SDL_fabsf(p->bank));
-        bullet_fire(g, p->x + side * wing, p->y - 10, 0, -950, true);
+        bullet_fire(g, p->x + side * wing, p->y - 10, 0, -950, 1.0f, true);
+        audio_play(SFX_LASER_PLAYER);
         p->gun ^= 1;
         p->fire_cd = FIRE_COOLDOWN;
     }

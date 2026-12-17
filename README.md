@@ -12,7 +12,8 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 - Glowing lasers, particle explosions with sparks and smoke, engine trails
 - Screen shake, hit flashes, red damage flash
 - Parallax starfield over a scrolling nebula background
-- Three enemy types (diver, weaver, gunner) and endless waves that get harder
+- Five enemy types that all shoot back (diver, weaver, interceptor, gunner, bomber) and endless waves that get harder
+- Original orchestral-style soundtrack, sound effects and radio voice lines, all synthesized by `tools/gen_audio.py`
 - Fixed-timestep game loop: the game runs the same at 60 Hz and 144 Hz
 - Resizable window and fullscreen; the picture scales from 1280×720
 
@@ -24,20 +25,21 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 | Space (or J) | Fire |
 | Esc / P | Pause |
 | Enter | Select in menus |
+| M | Sound on/off |
 | F1 | Show FPS |
 | F11 | Fullscreen |
 
 ## Building
 
-You need a C compiler and the development packages of **SDL2**, **SDL2_image** and **SDL2_ttf**.
+You need a C compiler and the development packages of **SDL2**, **SDL2_image**, **SDL2_ttf** and **SDL2_mixer**.
 
 ### Linux
 
 ```sh
 # Debian / Ubuntu
-sudo apt install build-essential pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev
-# Fedora: sudo dnf install gcc make pkgconf SDL2-devel SDL2_image-devel SDL2_ttf-devel
-# Arch:   sudo pacman -S base-devel sdl2 sdl2_image sdl2_ttf
+sudo apt install build-essential pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev
+# Fedora: sudo dnf install gcc make pkgconf SDL2-devel SDL2_image-devel SDL2_ttf-devel SDL2_mixer-devel
+# Arch:   sudo pacman -S base-devel sdl2 sdl2_image sdl2_ttf sdl2_mixer
 
 cd RebellionFighter
 make run
@@ -48,13 +50,13 @@ make run
 Install [Homebrew](https://brew.sh/) and the Xcode command line tools (`xcode-select --install`), then from the repository root:
 
 ```sh
-brew install pkg-config sdl2 sdl2_image sdl2_ttf
+brew install pkg-config sdl2 sdl2_image sdl2_ttf sdl2_mixer
 cd RebellionFighter
 make run
 ```
 
 `pkg-config` is recommended. Without it the Makefile falls back to `sdl2-config`, then to the Homebrew prefix (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel).
-If you see `'SDL2/SDL_image.h' file not found`, run `brew install pkg-config sdl2_image sdl2_ttf` and try `make clean run` again.
+If you see `'SDL2/SDL_image.h' file not found`, run `brew install pkg-config sdl2_image sdl2_ttf sdl2_mixer` and try `make clean run` again.
 
 ### Windows
 
@@ -62,7 +64,7 @@ With [MSYS2](https://www.msys2.org/) (UCRT64 shell):
 
 ```sh
 pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf make \
-          mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-SDL2_image mingw-w64-ucrt-x86_64-SDL2_ttf
+          mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-SDL2_image mingw-w64-ucrt-x86_64-SDL2_ttf mingw-w64-ucrt-x86_64-SDL2_mixer
 cd RebellionFighter
 make run
 ```
@@ -70,7 +72,7 @@ make run
 Or with Visual Studio and [vcpkg](https://vcpkg.io/):
 
 ```sh
-vcpkg install sdl2 sdl2-image sdl2-ttf
+vcpkg install sdl2 sdl2-image sdl2-ttf "sdl2-mixer[libvorbis]"
 cmake -S RebellionFighter -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
 cmake --build build --config Release
 ```
@@ -86,6 +88,7 @@ RebellionFighter/
 │   ├── app.h         shared App struct and game states
 │   ├── input.c       keyboard state (held / just pressed)
 │   ├── assets.c      textures, fonts, generated glow sprite
+│   ├── audio.c       music, sound effects, radio voice lines (SDL2_mixer)
 │   ├── text.c        text drawing, neon glow text
 │   ├── screens.c     intro crawl, menu, pause, game over
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
@@ -94,17 +97,21 @@ RebellionFighter/
 │   ├── bullets.c     lasers
 │   ├── particles.c   explosions, sparks, engine trails
 │   └── starfield.c   parallax background
-├── assets/           images and fonts (sprites/ holds the in-game ships)
+├── assets/           images, fonts, audio/ (generated sounds and music)
+├── tools/gen_audio.py  synthesizes every sound and music track
 ├── Makefile
 └── CMakeLists.txt
 ```
 
 ## Roadmap
 
-- Sound effects and music (SDL2_mixer)
 - Sprite-sheet animations for explosions and ships
 - Power-ups (shield, double laser), boss fights, levels with different backgrounds
 - Gamepad support
+
+## Audio
+
+All music, sound effects and voices are made from scratch by `tools/gen_audio.py` (additive synthesis plus espeak-ng with a radio filter), so they are original and safe to ship. To change them, edit the script and run `python3 tools/gen_audio.py` (needs numpy, scipy, ffmpeg and espeak-ng).
 
 ## Legal
 
