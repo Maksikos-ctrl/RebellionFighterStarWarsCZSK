@@ -1,4 +1,5 @@
 #include "game.h"
+#include "era.h"
 #include "particles.h"
 #include "util.h"
 #include "audio.h"
@@ -42,7 +43,7 @@ void player_update(App *app, Game *g, float dt)
     if (p->invuln > 0) p->invuln -= dt;
     if (p->fire_cd > 0) p->fire_cd -= dt;
 
-    if (input_down(in, SDL_SCANCODE_SPACE, SDL_SCANCODE_J) && p->fire_cd <= 0) {
+    if (input_down(in, SDL_SCANCODE_SPACE, SDL_SCANCODE_J) && p->fire_cd <= 0 && g->jump <= 0) {
         float side = p->gun ? 1.0f : -1.0f;
         float wing = PLAYER_W * 0.46f * (1.0f - 0.3f * SDL_fabsf(p->bank));
         bullet_fire(g, p->x + side * wing, p->y - 10, 0, -950, 1.0f, true);
@@ -51,42 +52,46 @@ void player_update(App *app, Game *g, float dt)
         p->fire_cd = FIRE_COOLDOWN;
     }
 
-    /* Two engines leave a fiery trail. */
+    /* Two engines leave a trail in the era's engine colour. */
     float spread = PLAYER_W * 0.12f * (1.0f - 0.3f * SDL_fabsf(p->bank));
-    particles_engine(p->x - spread, p->y + PLAYER_H * 0.45f, p->vx * 0.3f, 0);
-    particles_engine(p->x + spread, p->y + PLAYER_H * 0.45f, p->vx * 0.3f, 0);
+    particles_engine(p->x - spread, p->y + PLAYER_H * 0.45f, p->vx * 0.3f, 0, g->era->engine);
+    particles_engine(p->x + spread, p->y + PLAYER_H * 0.45f, p->vx * 0.3f, 0, g->era->engine);
 }
 
 /* Fake 3D roll: when the ship banks it gets narrower and tilts a little. */
-void player_draw_ship(App *app, float x, float y, float bank, float scale, Uint8 alpha)
+void player_draw_ship(App *app, SDL_Texture *t, SDL_Color engine, float x, float y, float bank,
+                      float scale, Uint8 alpha)
 {
     SDL_Renderer *r = app->renderer;
+    int tw, th;
+    SDL_QueryTexture(t, NULL, NULL, &tw, &th);
     float w = PLAYER_W * scale * (1.0f - 0.32f * SDL_fabsf(bank));
-    float h = PLAYER_H * scale;
+    float h = PLAYER_W * scale * th / tw;
 
     /* Engine glow behind the ship. */
     SDL_Texture *glow = app->assets.glow;
     SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD);
-    SDL_SetTextureColorMod(glow, 255, 110, 60);
+    SDL_SetTextureColorMod(glow, engine.r, engine.g, engine.b);
     SDL_SetTextureAlphaMod(glow, (Uint8)(alpha * 0.8f));
     SDL_Rect eg = {(int)(x - w * 0.4f), (int)(y + h * 0.2f), (int)(w * 0.8f), (int)(h * 0.6f)};
     SDL_RenderCopy(r, glow, NULL, &eg);
     SDL_SetTextureColorMod(glow, 255, 255, 255);
     SDL_SetTextureAlphaMod(glow, 255);
 
-    SDL_Texture *t = app->assets.player;
     SDL_SetTextureAlphaMod(t, alpha);
     SDL_Rect dst = {(int)(x - w / 2), (int)(y - h / 2), (int)w, (int)h};
     SDL_RenderCopyEx(r, t, NULL, &dst, bank * 10.0, NULL, SDL_FLIP_NONE);
     SDL_SetTextureAlphaMod(t, 255);
 }
 
-void player_render(App *app, const Player *p, float ox, float oy)
+void player_render(App *app, const Game *g, float ox, float oy)
 {
+    const Player *p = &g->player;
     if (!p->alive)
         return;
     /* Blink while invulnerable. */
     if (p->invuln > 0 && ((int)(p->invuln * 12) & 1))
         return;
-    player_draw_ship(app, p->x + ox, p->y + oy, p->bank, 1.0f, 255);
+    player_draw_ship(app, app->assets.ships[g->era->player_ship], g->era->engine,
+                     p->x + ox, p->y + oy, p->bank, 1.0f, 255);
 }

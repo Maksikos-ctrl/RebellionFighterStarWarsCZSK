@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Draws the original ship sprites, planets and nebula backgrounds.
+
+All art is generated from code (Pillow + numpy), so it is original and free
+to ship. Ships are drawn at 4x size and scaled down for smooth edges.
+
+    python3 tools/gen_art.py            # writes into assets/sprites and assets/locations
+"""
+import math
+import os
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+SPRITES = os.path.join(ROOT, "sprites")
+LOCS = os.path.join(ROOT, "locations")
+SS = 4  # supersampling factor
+rng = np.random.default_rng(3)
+
+
+# ----------------------------------------------------------------- helpers
+
+class Canvas:
+    """Drawing surface in 'design units' (the final pixel size), drawn at SS x."""
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.img = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.img)
+
+    def _p(self, pts):
+        return [(x * SS, y * SS) for x, y in pts]
+
+    def poly(self, pts, fill, outline=None, width=1):
+        self.d.polygon(self._p(pts), fill=fill, outline=outline, width=width * SS)
+
+    def mirror_poly(self, pts, fill, outline=None, width=1):
+        """Draws a shape and its mirror image across the vertical centre line."""
+        self.poly(pts, fill, outline, width)
+        self.poly([(self.w - x, y) for x, y in pts], fill, outline, width)
+
+    def ellipse(self, cx, cy, rx, ry, fill, outline=None, width=1):
+        self.d.ellipse([(cx - rx) * SS, (cy - ry) * SS, (cx + rx) * SS, (cy + ry) * SS],
+                       fill=fill, outline=outline, width=width * SS)
+
+    def line(self, pts, fill, width=1):
+        self.d.line(self._p(pts), fill=fill, width=max(1, int(width * SS)))
+
+    def mirror_line(self, pts, fill, width=1):
+        self.line(pts, fill, width)
+        self.line([(self.w - x, y) for x, y in pts], fill, width)
+
+    def glow(self, cx, cy, r, color):
+        layer = Image.new("RGBA", self.img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(layer).ellipse([(cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS],
+                                      fill=color)
+        layer = layer.filter(ImageFilter.GaussianBlur(r * SS * 0.5))
+        self.img.alpha_composite(layer)
+
+    def save(self, name, flip=False):
+        out = self.img.resize((self.w, self.h), Image.LANCZOS)
+        if flip:
+            out = out.transpose(Image.FLIP_TOP_BOTTOM)
+        out.save(os.path.join(SPRITES, name), optimize=True)
+        print("wrote", name)
+
+
+def shade(c, k):
+    return tuple(int(max(0, min(255, v * k))) for v in c[:3]) + ((c[3],) if len(c) == 4 else (255,))
+
+
+# ----------------------------------------------------------------- ships
+# All ships are drawn nose-up; enemies are flipped to face down.
+
+def republic_fighter():
+    """Player ship, clone era: white arrowhead interceptor with red markings."""
+    c = Canvas(160, 170)
+    W, R, G = (232, 232, 226), (190, 40, 35), (120, 124, 130)
+    # Wings: swept back.
+    c.mirror_poly([(80, 60), (14, 132), (10, 150), (36, 146), (80, 118)], shade(W, 0.85), (60, 60, 65))
+    c.mirror_poly([(14, 132), (10, 150), (24, 148), (28, 128)], R)
+    c.mirror_line([(78, 80), (30, 136)], G, 1)
+    # Wing cannons.
+    c.mirror_poly([(9, 108), (13, 108), (13, 152), (9, 152)], (90, 92, 98))
+    # Fuselage.
+    c.poly([(80, 2), (92, 40), (98, 120), (92, 158), (68, 158), (62, 120), (68, 40)], W, (60, 60, 65))
+    c.poly([(80, 2), (86, 30), (74, 30)], R)
+    c.mirror_poly([(68, 40), (74, 40), (72, 150), (66, 150)], shade(W, 0.9))
+    c.mirror_line([(80, 34), (80, 150)], G, 0.6)
+    # Red stripes.
+    c.poly([(66, 96), (94, 96), (95, 104), (65, 104)], R)
+    # Cockpit.
+    c.poly([(80, 44), (88, 62), (86, 84), (74, 84), (72, 62)], (40, 70, 110), (25, 30, 40))
+    c.poly([(80, 48), (84, 60), (78, 66), (76, 58)], (140, 190, 240))
+    # Engines.
+    c.mirror_poly([(64, 140), (72, 140), (72, 164), (64, 164)], (80, 82, 90))
+    c.glow(68, 164, 7, (90, 170, 255, 255))
+    c.glow(92, 164, 7, (90, 170, 255, 255))
+    c.save("republic_fighter.png")
+
+
+def droid_fighter():
+    """Separatist-style droid fighter: sensor core between two claw wings."""
+    c = Canvas(130, 110)
+    TAN, DARK = (176, 150, 110), (90, 74, 56)
+    for side in (1, -1):
+        cx = 65
+        pts = []
+        for i in range(17):
+            a = math.radians(-70 + i * 140 / 16)
+            pts.append((cx + side * (22 + 40 * math.cos(a)), 55 + 52 * math.sin(a)))
+        inner = []
+        for i in range(17):
+            a = math.radians(70 - i * 140 / 16)
+            inner.append((cx + side * (20 + 26 * math.cos(a)), 55 + 34 * math.sin(a)))
+        c.poly(pts + inner, TAN, DARK)
+        # Claw tips with guns.
+        c.line([pts[0], (pts[0][0], pts[0][1] - 10)], DARK, 3)
+        c.line([pts[-1], (pts[-1][0], pts[-1][1] + 6)], DARK, 3)
+        # Panel stripes.
+        for k in (4, 8, 12):
+            c.line([pts[k], inner[16 - k]], DARK, 1.2)
+    c.mirror_poly([(16, 50), (54, 46), (54, 64), (16, 60)], shade(TAN, 0.75), DARK)
+    c.ellipse(65, 55, 14, 14, (120, 100, 75), DARK, 1)
+    c.ellipse(65, 55, 8, 8, (40, 30, 25))
+    c.glow(65, 55, 7, (255, 70, 40, 255))
+    c.ellipse(65, 55, 3, 3, (255, 210, 160))
+    c.save("droid_fighter.png", flip=True)
+
+
+def droid_gunship():
+    """Heavy droid gunship: armoured hexagon with twin turrets."""
+    c = Canvas(150, 140)
+    BODY, DARK, PLATE = (150, 140, 120), (70, 62, 52), (120, 110, 92)
+    c.poly([(75, 4), (128, 34), (140, 92), (100, 136), (50, 136), (10, 92), (22, 34)], BODY, DARK)
+    c.poly([(75, 20), (112, 42), (118, 88), (92, 118), (58, 118), (32, 88), (38, 42)], PLATE, DARK)
+    c.mirror_poly([(10, 92), (0, 110), (14, 126), (30, 112)], shade(BODY, 0.8), DARK)
+    for y in (50, 70, 90):
+        c.line([(40, y), (110, y)], DARK, 1)
+    # Turrets with barrels.
+    for x in (52, 98):
+        c.line([(x, 40), (x, 8)], (60, 55, 50), 4)
+        c.ellipse(x, 46, 12, 12, (100, 92, 80), DARK, 1)
+        c.ellipse(x, 46, 5, 5, (60, 50, 45))
+    c.glow(75, 80, 10, (255, 90, 40, 230))
+    c.ellipse(75, 80, 6, 6, (255, 200, 150))
+    c.mirror_poly([(40, 130), (56, 130), (56, 140), (40, 140)], (80, 80, 80))
+    c.save("droid_gunship.png", flip=True)
+
+
+def droid_bomber():
+    """Wide droid bomber: flat delta hull with bomb bays and engine bank."""
+    c = Canvas(220, 150)
+    HULL, DARK, BAY = (160, 138, 104), (80, 64, 48), (110, 92, 70)
+    c.poly([(110, 4), (214, 120), (180, 146), (40, 146), (6, 120)], HULL, DARK)
+    c.poly([(110, 26), (176, 112), (44, 112)], BAY, DARK)
+    for k in range(4):
+        x = 70 + k * 27
+        c.poly([(x, 80), (x + 14, 80), (x + 14, 104), (x, 104)], (60, 50, 42), DARK)
+    c.mirror_line([(110, 10), (18, 122)], DARK, 1.2)
+    c.ellipse(110, 52, 10, 10, (90, 76, 60), DARK)
+    c.glow(110, 52, 6, (255, 80, 40, 255))
+    for k in range(6):
+        x = 52 + k * 23
+        c.glow(x, 146, 6, (255, 140, 60, 230))
+    c.save("droid_bomber.png", flip=True)
+
+
+def imperial_bomber():
+    """Empire-era heavy bomber: twin dark hulls joined by a wing bar."""
+    c = Canvas(200, 150)
+    G, DARK, PANEL = (112, 116, 126), (40, 42, 48), (70, 74, 84)
+    for x in (46, 154):
+        c.ellipse(x, 75, 26, 66, G, DARK, 1)
+        c.ellipse(x, 75, 16, 50, PANEL)
+        for y in (40, 60, 80, 100):
+            c.line([(x - 16, y), (x + 16, y)], DARK, 1)
+    c.poly([(46, 66), (154, 66), (154, 84), (46, 84)], G, DARK)
+    c.ellipse(100, 75, 22, 22, G, DARK, 1)
+    c.ellipse(100, 75, 13, 13, (30, 34, 40))
+    for k in range(6):
+        a = k * math.pi / 3
+        c.line([(100, 75), (100 + 13 * math.cos(a), 75 + 13 * math.sin(a))], PANEL, 1)
+    c.glow(46, 142, 8, (120, 200, 255, 220))
+    c.glow(154, 142, 8, (120, 200, 255, 220))
+    c.save("imperial_bomber.png", flip=True)
+
+
+# ---------------------------------------------------------- planets & space
+
+def fbm(h, w, octaves=6, seed=0):
+    r = np.random.default_rng(seed)
+    out = np.zeros((h, w))
+    amp, total = 1.0, 0.0
+    for o in range(octaves):
+        cells = 2 ** (o + 2)
+        grid = r.random((cells + 1, cells + 1))
+        img = Image.fromarray((grid * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
+        out += np.asarray(img, dtype=np.float64) / 255 * amp
+        total += amp
+        amp *= 0.5
+    return out / total
+
+
+def palette(values, stops):
+    """Map 0..1 values through colour stops [(pos, (r,g,b)), ...]."""
+    pos = np.array([s[0] for s in stops])
+    cols = np.array([s[1] for s in stops], dtype=np.float64)
+    out = np.zeros(values.shape + (3,))
+    for ch in range(3):
+        out[..., ch] = np.interp(values, pos, cols[:, ch])
+    return out
+
+
+def planet(name, size, stops, seed, atmo=(120, 170, 255), bands=0.0, clouds=0.0,
+           rings=None, light=(-0.6, -0.5)):
+    S = size
+    M = 1.12  # margin around the disc for the atmosphere halo
+    y, x = np.mgrid[-M:M:S * 1j, -M:M:S * 1j]
+    r2 = x ** 2 + y ** 2
+    inside = r2 <= 1
+    z = np.sqrt(np.clip(1 - r2, 0, 1))
+    # Spherical texture coordinates so the surface wraps around the ball.
+    lon = np.arctan2(x, z)
+    lat = np.arcsin(np.clip(y, -1, 1))
+    tex = fbm(S, S, 6, seed)
+    u = ((lon / np.pi + 1) * 0.5 * (S - 1)).astype(int) % S
+    v = ((lat / np.pi + 0.5) * (S - 1)).astype(int).clip(0, S - 1)
+    h = tex[v, u]
+    if bands:
+        h = h * (1 - bands) + bands * (0.5 + 0.5 * np.sin(lat * 14 + h * 6))
+    col = palette(h, stops)
+    if clouds:
+        cl = fbm(S, S, 5, seed + 9)[v, u]
+        cl = np.clip((cl - 0.5) * 3, 0, 1) * clouds
+        col = col * (1 - cl[..., None]) + 245 * cl[..., None]
+    lx, ly = light
+    lz = math.sqrt(max(0.0, 1 - lx * lx - ly * ly))
+    diff = np.clip(x * lx + y * ly + z * lz, 0, 1)
+    col = col * (0.08 + 0.92 * diff[..., None])
+    # Atmosphere: bright rim on the lit side.
+    rim = np.clip(1 - z, 0, 1) ** 2.5
+    col += np.array(atmo) * (rim * (0.3 + 0.9 * diff))[..., None]
+    alpha = np.where(inside, 255, 0).astype(np.float64)
+    # Soft halo outside the disc.
+    d = np.sqrt(r2)
+    halo = np.clip(1 - (d - 1) / 0.1, 0, 1) ** 2 * (d > 1)
+    img = np.zeros((S, S, 4))
+    img[..., :3] = np.clip(col, 0, 255)
+    img[..., 3] = alpha
+    out = Image.fromarray(img.astype(np.uint8), "RGBA")
+    halo_img = np.zeros((S, S, 4))
+    halo_img[..., :3] = atmo
+    halo_img[..., 3] = halo * 110 * np.clip(0.3 + diff_outside(x, y, lx, ly), 0, 1)
+    out = Image.alpha_composite(Image.fromarray(halo_img.astype(np.uint8), "RGBA"), out)
+    if rings:
+        out = add_rings(out, rings)
+    out.save(os.path.join(LOCS, name), optimize=True)
+    print("wrote", name)
+
+
+def diff_outside(x, y, lx, ly):
+    n = np.sqrt(x ** 2 + y ** 2) + 1e-9
+    return (x / n * lx + y / n * ly) * 0.7 + 0.3
+
+
+def add_rings(img, color):
+    S = img.size[0]
+    W = int(S * 1.9)
+    canvas = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    ring = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ring)
+    cx = cy = W // 2
+    for k in range(40):
+        rad = S * (0.62 + k * 0.009)
+        a = int(90 + 70 * math.sin(k * 1.7))
+        d.ellipse([cx - rad, cy - rad * 0.28, cx + rad, cy + rad * 0.28], outline=color + (a,), width=3)
+    back = ring.crop((0, 0, W, cy))
+    front = ring.crop((0, cy, W, W))
+    canvas.alpha_composite(back, (0, 0))
+    canvas.alpha_composite(img, ((W - S) // 2, (W - S) // 2))
+    canvas.alpha_composite(front, (0, cy))
+    return canvas.rotate(-18, resample=Image.BICUBIC)
+
+
+def nebula(name, colors, seed, density=0.55):
+    W, H = 1280, 720
+    base = np.zeros((H, W, 3))
+    for k, col in enumerate(colors):
+        n = fbm(H, W, 6, seed + k * 13)
+        n = np.clip((n - (1 - density) * 0.9) * 2.2, 0, 1) ** 1.6
+        base += n[..., None] * np.array(col)
+    base *= 0.55
+    # Stars baked into the far background.
+    stars = rng.random((H, W))
+    base[stars > 0.9993] = 200
+    base[stars > 0.99985] = 255
+    img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGB")
+    img = img.filter(ImageFilter.GaussianBlur(0.6))
+    img.save(os.path.join(LOCS, name), quality=86)
+    print("wrote", name)
+
+
+def main():
+    os.makedirs(SPRITES, exist_ok=True)
+    os.makedirs(LOCS, exist_ok=True)
+
+    republic_fighter()
+    droid_fighter()
+    droid_gunship()
+    droid_bomber()
+    imperial_bomber()
+
+    # Clone-war era locations.
+    nebula("neb_desert.jpg", [(120, 70, 30), (60, 30, 70)], 1)
+    planet("planet_desert.png", 640, [(0, (120, 70, 35)), (0.45, (200, 140, 80)), (0.6, (225, 180, 120)),
+                                      (1, (150, 95, 50))], 5, atmo=(255, 170, 110), bands=0.25)
+    nebula("neb_ocean.jpg", [(20, 70, 130), (30, 110, 120)], 2)
+    planet("planet_ocean.png", 620, [(0, (10, 40, 110)), (0.55, (20, 80, 160)), (0.58, (200, 190, 140)),
+                                     (0.65, (60, 120, 60)), (1, (40, 80, 40))], 8, atmo=(110, 180, 255),
+           clouds=0.9)
+    nebula("neb_foundry.jpg", [(140, 30, 20), (90, 40, 10)], 3)
+    planet("planet_lava.png", 600, [(0, (20, 10, 10)), (0.5, (60, 25, 15)), (0.62, (200, 60, 10)),
+                                    (0.7, (255, 170, 40)), (1, (40, 15, 10))], 11, atmo=(255, 90, 40))
+
+    # Empire era locations.
+    nebula("neb_ice.jpg", [(60, 90, 140), (120, 140, 170)], 4, 0.5)
+    planet("planet_ice.png", 640, [(0, (150, 175, 205)), (0.5, (220, 235, 250)), (0.7, (255, 255, 255)),
+                                   (1, (170, 195, 225))], 14, atmo=(190, 220, 255), clouds=0.4)
+    nebula("neb_forest.jpg", [(30, 90, 50), (40, 50, 110)], 5)
+    planet("planet_gasgiant.png", 600, [(0, (150, 110, 70)), (0.4, (210, 170, 120)), (0.6, (180, 120, 80)),
+                                        (1, (230, 200, 160))], 17, atmo=(230, 200, 160), bands=0.75,
+           rings=(210, 190, 160))
+    nebula("neb_imperial.jpg", [(90, 30, 120), (30, 40, 120)], 6, 0.6)
+    planet("planet_moon.png", 560, [(0, (60, 60, 64)), (0.5, (120, 120, 125)), (0.8, (170, 170, 175)),
+                                    (1, (90, 90, 95))], 21, atmo=(150, 150, 170))
+
+
+if __name__ == "__main__":
+    main()

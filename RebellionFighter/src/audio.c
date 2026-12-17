@@ -11,13 +11,14 @@ static const char *SFX_FILES[SFX_COUNT] = {
     "audio/laser_player.wav", "audio/laser_enemy.wav", "audio/laser_heavy.wav",
     "audio/explosion.wav", "audio/explosion_big.wav", "audio/hit.wav", "audio/hurt.wav",
     "audio/menu_move.wav", "audio/menu_select.wav", "audio/alarm.wav", "audio/whoosh.wav",
-    "audio/vo_start.ogg", "audio/vo_wave_incoming.ogg", "audio/vo_wave_cleared.ogg",
+    "audio/vo_start.ogg", "audio/vo_start_republic.ogg", "audio/vo_jump.ogg",
+    "audio/vo_wave_incoming.ogg", "audio/vo_wave_cleared.ogg",
     "audio/vo_hit.ogg", "audio/vo_gunship.ogg", "audio/vo_bomber.ogg", "audio/vo_game_over.ogg",
 };
 
 static const int SFX_VOLUME[SFX_COUNT] = {
     40, 50, 70, 100, 128, 60, 110, 60, 80, 70, 70,
-    128, 128, 128, 128, 128, 128, 128,
+    128, 128, 128, 128, 128, 128, 128, 128, 128,
 };
 
 static const char *MUSIC_FILES[MUSIC_COUNT] = {

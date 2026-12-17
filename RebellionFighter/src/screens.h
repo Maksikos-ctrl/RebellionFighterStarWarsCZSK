@@ -14,6 +14,11 @@ void menu_enter(App *app);
 void menu_update(App *app, float dt);
 void menu_render(App *app);
 
+/* Pick a war: Clone Wars or Empire era. */
+void era_select_enter(App *app);
+void era_select_update(App *app, float dt);
+void era_select_render(App *app);
+
 void pause_update(App *app, float dt);
 void pause_render(App *app, Game *g);
 

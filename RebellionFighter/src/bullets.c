@@ -1,5 +1,6 @@
 #include "game.h"
 #include "util.h"
+#include "era.h"
 
 void bullet_fire(Game *g, float x, float y, float vx, float vy, float size, bool from_player)
 {
@@ -36,11 +37,11 @@ void bullets_render(App *app, const Game *g, float ox, float oy)
         const Bullet *b = &g->bullets[i];
         if (!b->active)
             continue;
-        /* Red: player. Green: enemy laser. Orange: heavy enemy bolt. */
+        /* Laser colours depend on the era (e.g. red rebels vs. green imperials). */
         bool heavy = !b->from_player && b->size > 1.2f;
-        Uint8 cr = b->from_player ? 255 : heavy ? 255 : 90;
-        Uint8 cg = b->from_player ? 50 : heavy ? 140 : 255;
-        Uint8 cb = b->from_player ? 40 : heavy ? 30 : 100;
+        SDL_Color c = b->from_player ? g->era->player_laser : heavy ? g->era->heavy_laser
+                                                                     : g->era->enemy_laser;
+        Uint8 cr = c.r, cg = c.g, cb = c.b;
         double angle = SDL_atan2(b->vy, b->vx) * 180.0 / PI_F + 90.0;
         float x = b->x + ox, y = b->y + oy;
 

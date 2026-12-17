@@ -147,7 +147,7 @@ void particles_sparks(float x, float y, Uint8 r, Uint8 g, Uint8 b)
     }
 }
 
-void particles_engine(float x, float y, float vx, float vy)
+void particles_engine(float x, float y, float vx, float vy, SDL_Color c)
 {
     Particle *p = spawn();
     p->x = x + frand(-3, 3); p->y = y;
@@ -155,6 +155,6 @@ void particles_engine(float x, float y, float vx, float vy)
     p->life = p->max_life = frand(0.12f, 0.25f);
     p->size0 = frand(18, 26); p->size1 = 4;
     p->drag = 1.0f;
-    p->r = 255; p->g = (Uint8)frand(90, 140); p->b = 60;
+    p->r = c.r; p->g = (Uint8)clampf(c.g + frand(-25, 25), 0, 255); p->b = c.b;
     p->additive = true;
 }

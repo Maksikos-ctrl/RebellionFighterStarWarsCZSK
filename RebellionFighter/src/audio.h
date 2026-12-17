@@ -17,6 +17,8 @@ typedef enum {
     SFX_WHOOSH,
     /* Radio voice lines: played one at a time on their own channel. */
     VO_START,
+    VO_START_REPUBLIC,
+    VO_JUMP,
     VO_WAVE_INCOMING,
     VO_WAVE_CLEARED,
     VO_HIT,

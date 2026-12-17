@@ -5,10 +5,18 @@
 #include "text.h"
 #include "util.h"
 #include "audio.h"
+#include "era.h"
 
 #define PLAYER_RADIUS 26.0f
+#define JUMP_TIME 3.0f   /* hyperspace jump between locations */
 
-static int kills_for_wave(int wave) { return 8 + wave * 4; }
+static int kills_for_wave(int wave)
+{
+    /* For testing: RF_QUICK_WAVES=1 ends each wave after 3 kills. */
+    if (SDL_getenv("RF_QUICK_WAVES"))
+        return 3;
+    return 8 + wave * 4;
+}
 
 static float spawn_interval(int wave)
 {
@@ -16,19 +24,35 @@ static float spawn_interval(int wave)
     return t < 0.32f ? 0.32f : t;
 }
 
-void game_reset(Game *g)
+static int location_for_wave(int wave)
+{
+    return ((wave - 1) / WAVES_PER_LOCATION) % LOCATIONS_PER_ERA;
+}
+
+static void enter_location(App *app, Game *g, int index)
+{
+    const Location *loc = &g->era->locations[index];
+    g->location = index;
+    starfield_set_location(app->assets.nebula[loc->bg], app->assets.planet[loc->bg], loc->planet_x,
+                           loc->planet_scale);
+    audio_music(index % 2 ? g->era->music_b : g->era->music_a);
+}
+
+void game_reset(App *app, Game *g, const Era *era)
 {
     *g = (Game){0};
+    g->era = era;
     player_reset(&g->player);
     g->wave = 1;
     /* For testing: RF_START_WAVE=5 starts at wave 5. */
     const char *start = SDL_getenv("RF_START_WAVE");
     if (start && SDL_atoi(start) > 1)
         g->wave = SDL_atoi(start);
-    g->banner = 2.5f;
+    g->banner = 3.0f;
     g->spawn_timer = 1.5f;
     particles_clear();
-    audio_play(VO_START);
+    enter_location(app, g, location_for_wave(g->wave));
+    audio_play(era->vo_start);
 }
 
 void game_add_shake(Game *g, float amount)
@@ -84,10 +108,16 @@ static void kill_enemy(Game *g, Enemy *e)
     if (g->wave_kills >= kills_for_wave(g->wave)) {
         g->wave++;
         g->wave_kills = 0;
-        g->banner = 2.5f;
         audio_play(VO_WAVE_CLEARED);
-        audio_play(SFX_ALARM);
-        audio_music(g->wave >= 4 ? MUSIC_BATTLE_2 : MUSIC_BATTLE_1);
+        if (location_for_wave(g->wave) != g->location) {
+            /* Sector cleared: jump to the next planet. */
+            g->jump = JUMP_TIME;
+            g->jump_swapped = false;
+            audio_play(SFX_WHOOSH);
+        } else {
+            g->banner = 2.5f;
+            audio_play(SFX_ALARM);
+        }
     }
 }
 
@@ -115,7 +145,8 @@ static void collisions(Game *g)
             }
         } else if (p->alive && hit(b->x, b->y, p->x, p->y, PLAYER_RADIUS)) {
             b->active = false;
-            particles_sparks(b->x, b->y, 120, 255, 120);
+            particles_sparks(b->x, b->y, g->era->enemy_laser.r, g->era->enemy_laser.g,
+                             g->era->enemy_laser.b);
             damage_player(g);
         }
     }
@@ -131,13 +162,45 @@ static void collisions(Game *g)
     }
 }
 
+static void update_jump(App *app, Game *g, float dt)
+{
+    g->jump -= dt;
+    float t = 1.0f - g->jump / JUMP_TIME;   /* 0 -> 1 over the jump */
+    if (t >= 0.5f && !g->jump_swapped) {
+        /* Middle of the jump: the screen flashes white and we arrive somewhere new. */
+        g->jump_swapped = true;
+        for (int i = 0; i < MAX_ENEMIES; i++)
+            g->enemies[i].active = false;
+        for (int i = 0; i < MAX_BULLETS; i++)
+            g->bullets[i].active = false;
+        enter_location(app, g, location_for_wave(g->wave));
+        audio_play(VO_JUMP);
+    }
+    if (g->jump <= 0) {
+        g->jump = 0;
+        g->banner = 3.5f;
+        g->spawn_timer = 1.0f;
+    }
+}
+
+static float jump_speed(const Game *g)
+{
+    if (g->jump <= 0)
+        return 1.0f;
+    float t = 1.0f - g->jump / JUMP_TIME;
+    float s = SDL_sinf(t * PI_F);
+    return 1.0f + 22.0f * s * s;
+}
+
 void game_update(App *app, Game *g, float dt)
 {
-    starfield_update(dt, 1.0f + 0.1f * (g->wave - 1));
+    if (g->jump > 0)
+        update_jump(app, g, dt);
+    starfield_update(dt, (1.0f + 0.1f * (g->wave - 1)) * jump_speed(g));
     player_update(app, g, dt);
 
     g->spawn_timer -= dt;
-    if (g->spawn_timer <= 0 && g->banner < 1.5f && g->player.alive) {
+    if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && g->player.alive) {
         enemy_spawn(g);
         g->spawn_timer = spawn_interval(g->wave) * frand(0.7f, 1.3f);
     }
@@ -166,7 +229,7 @@ static void render_hud(App *app, const Game *g)
     snprintf(buf, sizeof buf, "HI %07d", SDL_max(app->high_score, g->score));
     text_draw(r, app->assets.font_small, buf, 22, 52, (SDL_Color){180, 180, 200, 255}, ALIGN_LEFT);
 
-    snprintf(buf, sizeof buf, "WAVE %d", g->wave);
+    snprintf(buf, sizeof buf, "WAVE %d  -  %s", g->wave, g->era->locations[g->location].name);
     text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 18, gold, ALIGN_CENTER);
 
     for (int i = 0; i < PLAYER_MAX_HP / 2; i++) {
@@ -179,12 +242,24 @@ static void render_hud(App *app, const Game *g)
         SDL_SetTextureAlphaMod(t, 255);
     }
 
-    if (g->banner > 0) {
-        float a = clampf(g->banner, 0, 1);
-        snprintf(buf, sizeof buf, "WAVE %d", g->wave);
-        text_draw_glow(r, app->assets.font_big, buf, SCREEN_W / 2, SCREEN_H / 2 - 60,
-                       (SDL_Color){255, 230, 120, (Uint8)(a * 255)},
-                       (SDL_Color){255, 140, 0, (Uint8)(a * 255)}, ALIGN_CENTER);
+    if (g->banner > 0 && g->jump <= 0) {
+        Uint8 a = (Uint8)(clampf(g->banner, 0, 1) * 255);
+        bool new_place = (g->wave - 1) % WAVES_PER_LOCATION == 0;
+        if (new_place) {
+            /* Arriving at a new planet: show its name and the mission. */
+            const Location *loc = &g->era->locations[g->location];
+            text_draw_glow(r, app->assets.font_big, loc->name, SCREEN_W / 2, SCREEN_H / 2 - 110,
+                           (SDL_Color){255, 230, 120, a}, (SDL_Color){255, 140, 0, a}, ALIGN_CENTER);
+            text_draw(r, app->assets.font_medium, loc->desc, SCREEN_W / 2, SCREEN_H / 2 - 20,
+                      (SDL_Color){230, 230, 240, a}, ALIGN_CENTER);
+            snprintf(buf, sizeof buf, "WAVE %d", g->wave);
+            text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, SCREEN_H / 2 + 30,
+                      (SDL_Color){255, 220, 90, a}, ALIGN_CENTER);
+        } else {
+            snprintf(buf, sizeof buf, "WAVE %d", g->wave);
+            text_draw_glow(r, app->assets.font_big, buf, SCREEN_W / 2, SCREEN_H / 2 - 60,
+                           (SDL_Color){255, 230, 120, a}, (SDL_Color){255, 140, 0, a}, ALIGN_CENTER);
+        }
     }
 }
 
@@ -200,8 +275,20 @@ void game_render(App *app, Game *g)
     starfield_render(app, ox, oy);
     enemies_render(app, g, ox, oy);
     bullets_render(app, g, ox, oy);
-    player_render(app, &g->player, ox, oy);
+    player_render(app, g, ox, oy);
     particles_render(app, ox, oy);
+
+    /* Hyperspace flash in the middle of a jump. */
+    if (g->jump > 0) {
+        float t = 1.0f - g->jump / JUMP_TIME;
+        float f = clampf(1.0f - SDL_fabsf(t - 0.5f) * 8.0f, 0, 1);
+        if (f > 0) {
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_ADD);
+            SDL_SetRenderDrawColor(r, 200, 220, 255, (Uint8)(f * 255));
+            SDL_RenderFillRect(r, NULL);
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        }
+    }
 
     if (g->hurt_flash > 0) {
         SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);

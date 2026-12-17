@@ -12,6 +12,7 @@
 #include "app.h"
 #include "assets.h"
 #include "audio.h"
+#include "era.h"
 #include "game.h"
 #include "particles.h"
 #include "screens.h"
@@ -69,10 +70,13 @@ void app_set_state(App *app, GameState next)
         menu_enter(app);
         audio_music(MUSIC_TITLE);
         break;
+    case STATE_ERA_SELECT:
+        era_select_enter(app);
+        break;
     case STATE_PLAY:
         if (prev != STATE_PAUSE) {
-            game_reset(&game);
-            audio_music(MUSIC_BATTLE_1);
+            starfield_init();
+            game_reset(app, &game, &ERAS[app->era]);
         }
         break;
     case STATE_GAMEOVER:
@@ -104,6 +108,9 @@ static void update(App *app, float dt)
     case STATE_MENU:
         menu_update(app, dt);
         break;
+    case STATE_ERA_SELECT:
+        era_select_update(app, dt);
+        break;
     case STATE_PLAY:
         if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P)) {
             app_set_state(app, STATE_PAUSE);
@@ -133,6 +140,7 @@ static void render(App *app)
     switch (app->state) {
     case STATE_INTRO:    intro_render(app); break;
     case STATE_MENU:     menu_render(app); break;
+    case STATE_ERA_SELECT: era_select_render(app); break;
     case STATE_PLAY:     game_render(app, &game); break;
     case STATE_PAUSE:    pause_render(app, &game); break;
     case STATE_GAMEOVER: gameover_render(app, &game); break;

@@ -17,15 +17,38 @@
 typedef enum {
     STATE_INTRO,
     STATE_MENU,
+    STATE_ERA_SELECT,
     STATE_PLAY,
     STATE_PAUSE,
     STATE_GAMEOVER,
     STATE_QUIT
 } GameState;
 
+typedef enum {
+    SHIP_XWING,
+    SHIP_TIE,
+    SHIP_REPUBLIC,
+    SHIP_DROID_FIGHTER,
+    SHIP_DROID_GUNSHIP,
+    SHIP_DROID_BOMBER,
+    SHIP_IMPERIAL_BOMBER,
+    SHIP_COUNT
+} ShipSprite;
+
+typedef enum {
+    LOC_DESERT,
+    LOC_OCEAN,
+    LOC_FOUNDRY,
+    LOC_ICE,
+    LOC_FOREST,
+    LOC_IMPERIAL,
+    LOC_COUNT
+} LocationId;
+
 typedef struct {
-    SDL_Texture *player;
-    SDL_Texture *enemy;
+    SDL_Texture *ships[SHIP_COUNT];
+    SDL_Texture *nebula[LOC_COUNT];
+    SDL_Texture *planet[LOC_COUNT];
     SDL_Texture *heart;
     SDL_Texture *heart_half;
     SDL_Texture *background;
@@ -46,6 +69,7 @@ typedef struct App {
     int fps;
     bool show_fps;
     int high_score;
+    int era;          /* index into ERAS */
 } App;
 
 /* Switch state; runs the enter hook of the new state. */
