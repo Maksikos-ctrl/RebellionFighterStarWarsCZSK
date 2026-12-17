@@ -45,11 +45,16 @@ make run
 
 ### macOS
 
+Install [Homebrew](https://brew.sh/) and the Xcode command line tools (`xcode-select --install`), then from the repository root:
+
 ```sh
 brew install pkg-config sdl2 sdl2_image sdl2_ttf
 cd RebellionFighter
 make run
 ```
+
+`pkg-config` is recommended. Without it the Makefile falls back to `sdl2-config`, then to the Homebrew prefix (`/opt/homebrew` on Apple Silicon, `/usr/local` on Intel).
+If you see `'SDL2/SDL_image.h' file not found`, run `brew install pkg-config sdl2_image sdl2_ttf` and try `make clean run` again.
 
 ### Windows
 

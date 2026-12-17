@@ -1,5 +1,6 @@
 # Rebellion Fighter - simple Makefile (Linux / macOS / MSYS2).
-# Needs SDL2, SDL2_image and SDL2_ttf development packages and pkg-config.
+# Needs SDL2, SDL2_image and SDL2_ttf development packages.
+# Uses pkg-config when available, otherwise sdl2-config or Homebrew/usr paths.
 #
 #   make            build ./rebellion-fighter
 #   make run        build and start the game
@@ -11,9 +12,31 @@ TARGET  := rebellion-fighter
 SRC     := $(wildcard src/*.c)
 OBJ     := $(SRC:src/%.c=build/%.o)
 
+CFLAGS  += -std=c99 -Wall -Wextra -O2
+LDLIBS  += -lm
+
+# Find SDL2: pkg-config first, then sdl2-config, then common install prefixes
+# (Homebrew on Apple Silicon / Intel, /usr/local, /usr).
 PKGS    := sdl2 SDL2_image SDL2_ttf
-CFLAGS  += -std=c99 -Wall -Wextra -O2 $(shell pkg-config --cflags $(PKGS))
-LDLIBS  += $(shell pkg-config --libs $(PKGS)) -lm
+SDL_LIBS_EXTRA := -lSDL2_image -lSDL2_ttf
+
+ifneq ($(shell pkg-config --exists $(PKGS) 2>/dev/null && echo yes),)
+  CFLAGS += $(shell pkg-config --cflags $(PKGS))
+  LDLIBS := $(shell pkg-config --libs $(PKGS)) $(LDLIBS)
+else ifneq ($(shell command -v sdl2-config 2>/dev/null),)
+  # sdl2-config points at include/SDL2; the code includes <SDL2/...>, so add include/ too.
+  SDL_PREFIX := $(shell sdl2-config --prefix)
+  CFLAGS += $(shell sdl2-config --cflags) -I$(SDL_PREFIX)/include
+  LDLIBS := $(shell sdl2-config --libs) $(SDL_LIBS_EXTRA) $(LDLIBS)
+else
+  SDL_PREFIX := $(firstword $(foreach p,$(shell brew --prefix 2>/dev/null) /opt/homebrew /usr/local /usr,\
+                  $(if $(wildcard $(p)/include/SDL2/SDL_image.h),$(p))))
+  ifeq ($(SDL_PREFIX),)
+    $(error SDL2 not found. Install SDL2, SDL2_image, SDL2_ttf (and pkg-config); see README.md)
+  endif
+  CFLAGS += -I$(SDL_PREFIX)/include -I$(SDL_PREFIX)/include/SDL2 -D_THREAD_SAFE
+  LDLIBS := -L$(SDL_PREFIX)/lib -lSDL2 $(SDL_LIBS_EXTRA) $(LDLIBS)
+endif
 
 all: $(TARGET)
 
