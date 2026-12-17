@@ -38,11 +38,12 @@ static void enter_location(App *app, Game *g, int index)
     audio_music(index % 2 ? g->era->music_b : g->era->music_a);
 }
 
-void game_reset(App *app, Game *g, const Era *era)
+void game_reset(App *app, Game *g, const Era *era, const Pilot *pilot)
 {
     *g = (Game){0};
     g->era = era;
-    player_reset(&g->player);
+    g->pilot = pilot;
+    player_reset(&g->player, pilot);
     g->wave = 1;
     /* For testing: RF_START_WAVE=5 starts at wave 5. */
     const char *start = SDL_getenv("RF_START_WAVE");
@@ -103,6 +104,8 @@ void game_damage_player(Game *g)
     }
 }
 
+static void kill_enemy(Game *g, Enemy *e);
+
 static void advance_wave(Game *g)
 {
     g->wave++;
@@ -117,6 +120,20 @@ static void advance_wave(Game *g)
         g->banner = 2.5f;
         audio_play(SFX_ALARM);
     }
+}
+
+void game_hit_boss(Game *g, float damage, float x, float y)
+{
+    if (boss_damage(g, damage, x, y)) {
+        int bonus = 5000 * ((g->wave - 1) / WAVES_PER_LOCATION + 1);
+        g->score += bonus;
+        audio_play(VO_BOSS_DOWN);
+    }
+}
+
+void game_kill_enemy(Game *g, Enemy *e)
+{
+    kill_enemy(g, e);
 }
 
 static void kill_enemy(Game *g, Enemy *e)
@@ -160,7 +177,10 @@ static void collisions(Game *g)
                     particles_sparks(b->x, b->y, 255, 120, 80);
                     e->flash = 0.08f;
                     audio_play(SFX_HIT);
-                    if (--e->hp <= 0)
+                    e->hp -= (int)b->damage;
+                    if (b->homing)
+                        particles_explosion(b->x, b->y, 0.4f);
+                    if (e->hp <= 0)
                         kill_enemy(g, e);
                     break;
                 }
@@ -168,11 +188,7 @@ static void collisions(Game *g)
             if (b->active && boss_hit_test(g, b->x, b->y, 0)) {
                 b->active = false;
                 audio_play(SFX_HIT);
-                if (boss_damage(g, 1, b->x, b->y)) {
-                    int bonus = 5000 * ((g->wave - 1) / WAVES_PER_LOCATION + 1);
-                    g->score += bonus;
-                    audio_play(VO_BOSS_DOWN);
-                }
+                game_hit_boss(g, b->damage, b->x, b->y);
             }
         } else if (p->alive && hit(b->x, b->y, p->x, p->y, PLAYER_RADIUS)) {
             b->active = false;
@@ -232,8 +248,11 @@ void game_update(App *app, Game *g, float dt)
         update_jump(app, g, dt);
     starfield_update(dt, (1.0f + 0.1f * (g->wave - 1)) * jump_speed(g));
     player_update(app, g, dt);
+    ability_update(app, g, dt);
+    /* Force focus slows everything hostile, but not the pilot. */
+    float edt = dt * ability_enemy_time_scale(g);
 
-    g->spawn_timer -= dt;
+    g->spawn_timer -= edt;
     if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && !g->boss.active &&
         g->player.alive) {
         enemy_spawn(g);
@@ -241,11 +260,11 @@ void game_update(App *app, Game *g, float dt)
     }
 
     bool boss_was_active = g->boss.active;
-    boss_update(g, dt);
+    boss_update(g, edt);
     if (boss_was_active && !g->boss.active)
         advance_wave(g);   /* capital ship destroyed: on to the next planet */
-    enemies_update(g, dt);
-    bullets_update(g, dt);
+    enemies_update(g, edt);
+    bullets_update(g, dt, edt);
     powerups_update(g, dt);
     collisions(g);
     particles_update(dt);
@@ -272,10 +291,11 @@ static void render_hud(App *app, const Game *g)
     snprintf(buf, sizeof buf, "WAVE %d  -  %s", g->wave, g->era->locations[g->location].name);
     text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 18, gold, ALIGN_CENTER);
 
-    for (int i = 0; i < PLAYER_MAX_HP / 2; i++) {
+    int hearts = g->player.max_hp / 2;
+    for (int i = 0; i < hearts; i++) {
         /* Hearts fill from the left; each one is worth two hits. */
         int left = g->player.lives - 2 * i;
-        SDL_Rect dst = {SCREEN_W - 50 - (PLAYER_MAX_HP / 2 - 1 - i) * 40, 16, 32, 32};
+        SDL_Rect dst = {SCREEN_W - 50 - (hearts - 1 - i) * 40, 16, 32, 32};
         SDL_Texture *t = left == 1 ? app->assets.heart_half : app->assets.heart;
         SDL_SetTextureAlphaMod(t, left > 0 ? 255 : 50);
         SDL_RenderCopy(r, t, NULL, &dst);
@@ -297,6 +317,7 @@ static void render_hud(App *app, const Game *g)
     }
 
     boss_render_bar(app, g);
+    ability_render_hud(app, g);
 
     if (g->banner > 0 && g->jump <= 0) {
         Uint8 a = (Uint8)(clampf(g->banner, 0, 1) * 255);
@@ -335,6 +356,7 @@ void game_render(App *app, Game *g)
     bullets_render(app, g, ox, oy);
     player_render(app, g, ox, oy);
     player_render_shield(app, g, ox, oy);
+    ability_render(app, g, ox, oy);
     particles_render(app, ox, oy);
 
     /* Hyperspace flash in the middle of a jump. */

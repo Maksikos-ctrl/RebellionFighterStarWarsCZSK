@@ -2,6 +2,14 @@
 
 #define WHITE {255, 255, 255, 255}
 
+const AbilityInfo ABILITIES[ABILITY_COUNT] = {
+    [ABILITY_MISSILES]   = {"MISSILE VOLLEY", "6 homing missiles", 9.0f, 0},
+    [ABILITY_FORCE_PUSH] = {"FORCE PUSH", "Shockwave clears lasers and fighters", 12.0f, 0},
+    [ABILITY_OVERDRIVE]  = {"OVERDRIVE", "Triple fire rate for 5 s", 12.0f, 5.0f},
+    [ABILITY_SLOW_TIME]  = {"FORCE FOCUS", "Enemies slow down for 5 s", 14.0f, 5.0f},
+    [ABILITY_WINGMEN]    = {"CALL WINGMEN", "Two allies fly with you for 9 s", 16.0f, 9.0f},
+};
+
 const Era ERAS[ERA_COUNT] = {
     {
         .title = "THE CLONE WARS",
@@ -29,6 +37,11 @@ const Era ERAS[ERA_COUNT] = {
         .music_a = MUSIC_BATTLE_2,
         .music_b = MUSIC_BATTLE_1,
         .vo_start = VO_START_REPUBLIC,
+        .pilots = {
+            {"CAPTAIN VARRO", "Clone squadron leader", PORTRAIT_VARRO, 1.0f, 1.0f, 6, ABILITY_MISSILES},
+            {"AELA VENN", "Jedi Knight", PORTRAIT_AELA, 1.1f, 0.9f, 4, ABILITY_FORCE_PUSH},
+            {"DAX MORREL", "Republic test pilot", PORTRAIT_DAX, 1.2f, 1.15f, 4, ABILITY_OVERDRIVE},
+        },
         .boss_ship = SHIP_BOSS_CARRIER,
         .boss_name = "DROID CARRIER",
         .boss_width = 520,
@@ -67,6 +80,11 @@ const Era ERAS[ERA_COUNT] = {
         .music_a = MUSIC_BATTLE_1,
         .music_b = MUSIC_BATTLE_2,
         .vo_start = VO_START,
+        .pilots = {
+            {"KAEL STARROW", "Farm-boy ace with the Force", PORTRAIT_KAEL, 1.1f, 1.0f, 6, ABILITY_SLOW_TIME},
+            {"JESSA VORNE", "Smuggler turned rebel", PORTRAIT_JESSA, 1.25f, 1.05f, 4, ABILITY_OVERDRIVE},
+            {"LIRA THANE", "Rebel wing commander", PORTRAIT_LIRA, 0.95f, 1.0f, 8, ABILITY_WINGMEN},
+        },
         .boss_ship = SHIP_BOSS_DREADNOUGHT,
         .boss_name = "IMPERIAL DREADNOUGHT",
         .boss_width = 270,
@@ -105,6 +123,11 @@ const Era ERAS[ERA_COUNT] = {
         .music_a = MUSIC_BATTLE_3,
         .music_b = MUSIC_BATTLE_2,
         .vo_start = VO_START_JEDI,
+        .pilots = {
+            {"MASTER OREN KASS", "Jedi Master", PORTRAIT_OREN, 0.95f, 1.0f, 6, ABILITY_FORCE_PUSH},
+            {"NYLA VES", "Jedi Shadow", PORTRAIT_NYLA, 1.2f, 1.0f, 4, ABILITY_SLOW_TIME},
+            {"TOMAS HALE", "Republic trooper pilot", PORTRAIT_TOMAS, 1.0f, 1.1f, 8, ABILITY_MISSILES},
+        },
         .boss_ship = SHIP_BOSS_SITH_WARSHIP,
         .boss_name = "SITH WARSHIP",
         .boss_width = 440,

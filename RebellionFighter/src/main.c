@@ -73,10 +73,13 @@ void app_set_state(App *app, GameState next)
     case STATE_ERA_SELECT:
         era_select_enter(app);
         break;
+    case STATE_PILOT_SELECT:
+        pilot_select_enter(app);
+        break;
     case STATE_PLAY:
         if (prev != STATE_PAUSE) {
             starfield_init();
-            game_reset(app, &game, &ERAS[app->era]);
+            game_reset(app, &game, &ERAS[app->era], &ERAS[app->era].pilots[app->pilot]);
         }
         break;
     case STATE_GAMEOVER:
@@ -111,6 +114,9 @@ static void update(App *app, float dt)
     case STATE_ERA_SELECT:
         era_select_update(app, dt);
         break;
+    case STATE_PILOT_SELECT:
+        pilot_select_update(app, dt);
+        break;
     case STATE_PLAY:
         if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P)) {
             app_set_state(app, STATE_PAUSE);
@@ -141,6 +147,7 @@ static void render(App *app)
     case STATE_INTRO:    intro_render(app); break;
     case STATE_MENU:     menu_render(app); break;
     case STATE_ERA_SELECT: era_select_render(app); break;
+    case STATE_PILOT_SELECT: pilot_select_render(app); break;
     case STATE_PLAY:     game_render(app, &game); break;
     case STATE_PAUSE:    pause_render(app, &game); break;
     case STATE_GAMEOVER: gameover_render(app, &game); break;

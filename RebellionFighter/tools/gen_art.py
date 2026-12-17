@@ -352,6 +352,90 @@ def sith_warship():
     c.save("boss_sith_warship.png", flip=True)
 
 
+
+# ------------------------------------------------------------- pilot portraits
+
+def portrait(name, bg, style, skin=(224, 186, 150), hair=(60, 40, 25), main=(230, 230, 230),
+             accent=(60, 110, 200), beard=None):
+    """Stylised pilot bust, 160x200. style: helmet, hair or hood."""
+    c = Canvas(160, 200)
+    # Background: vertical gradient in the era colour.
+    for y in range(200):
+        k = 0.35 + 0.65 * (1 - y / 200)
+        c.poly([(0, y), (160, y), (160, y + 1.2), (0, y + 1.2)], tuple(int(v * k) for v in bg))
+    c.glow(80, 90, 70, tuple(min(255, int(v * 1.4)) for v in bg) + (120,))
+
+    if style == "hood":
+        # Robe and hood.
+        c.poly([(8, 200), (24, 140), (80, 124), (136, 140), (152, 200)], main, shade(main, 0.6))
+        c.poly([(80, 124), (66, 200), (94, 200)], shade(main, 0.75))
+        c.ellipse(80, 82, 50, 58, shade(main, 0.85), shade(main, 0.6), 1)
+        c.ellipse(80, 90, 34, 42, (30, 24, 20))
+    else:
+        # Flight suit with collar and chest straps.
+        c.poly([(6, 200), (22, 146), (80, 132), (138, 146), (154, 200)], main, shade(main, 0.6))
+        c.poly([(60, 138), (80, 160), (100, 138), (96, 132), (64, 132)], shade(main, 0.8))
+        c.line([(40, 160), (60, 200)], accent, 4)
+        c.line([(120, 160), (100, 200)], accent, 4)
+        c.ellipse(116, 172, 8, 8, accent)
+
+    # Neck and face.
+    c.poly([(68, 120), (92, 120), (90, 140), (70, 140)], shade(skin, 0.85))
+    c.ellipse(80, 92, 27, 34, skin, shade(skin, 0.7), 1)
+    if beard:
+        c.poly([(56, 96), (104, 96), (98, 120), (80, 130), (62, 120)], beard)
+    # Eyes, brows, nose, mouth.
+    for ex in (70, 90):
+        c.ellipse(ex, 88, 4, 3, (250, 250, 250))
+        c.ellipse(ex, 88, 2, 2.5, (40, 50, 70))
+        c.line([(ex - 6, 80), (ex + 5, 79)], shade(hair, 0.9), 2)
+    c.line([(80, 90), (78, 102), (82, 103)], shade(skin, 0.7), 1.2)
+    c.line([(72, 112), (80, 114), (88, 112)], (150, 80, 70), 1.6)
+
+    if style == "helmet":
+        # Rounded flight helmet with a raised visor and stripes.
+        c.poly([(48, 86), (50, 60), (64, 46), (96, 46), (110, 60), (112, 86), (106, 86), (104, 66),
+                (96, 58), (64, 58), (56, 66), (54, 86)], main, shade(main, 0.6), 1)
+        c.ellipse(80, 50, 34, 20, main, shade(main, 0.6), 1)
+        c.poly([(76, 30), (84, 30), (84, 58), (76, 58)], accent)
+        c.poly([(52, 64), (108, 64), (106, 72), (54, 72)], (40, 50, 70))
+        c.poly([(46, 84), (56, 84), (58, 108), (48, 108)], shade(main, 0.85), shade(main, 0.6))
+        c.poly([(104, 84), (114, 84), (112, 108), (102, 108)], shade(main, 0.85), shade(main, 0.6))
+    elif style == "hair":
+        c.poly([(52, 84), (54, 62), (66, 52), (94, 52), (106, 62), (108, 84), (102, 70), (90, 64),
+                (70, 66), (58, 74)], hair)
+        c.ellipse(80, 60, 28, 14, hair)
+    elif style == "hood":
+        # Hood edge over the forehead.
+        c.poly([(46, 92), (52, 56), (80, 40), (108, 56), (114, 92), (106, 70), (80, 60), (54, 70)],
+               shade(main, 0.85))
+        c.ellipse(80, 64, 24, 8, hair)
+
+    out = c.img.resize((160, 200), Image.LANCZOS)
+    os.makedirs(os.path.join(SPRITES, "pilots"), exist_ok=True)
+    out.save(os.path.join(SPRITES, "pilots", name), optimize=True)
+    print("wrote pilots/" + name)
+
+
+def pilots():
+    blue, gold, red = (40, 70, 140), (120, 90, 40), (110, 30, 50)
+    # Clone Wars
+    portrait("varro.png", blue, "helmet", main=(235, 235, 230), accent=(60, 110, 210), skin=(196, 150, 110))
+    portrait("aela.png", blue, "hood", main=(150, 110, 75), hair=(120, 60, 30), skin=(230, 190, 160))
+    portrait("dax.png", blue, "hair", main=(70, 80, 100), accent=(200, 60, 50), hair=(30, 25, 20),
+             skin=(150, 105, 75))
+    # Empire era
+    portrait("kael.png", red, "hair", main=(220, 130, 50), accent=(240, 240, 240), hair=(214, 180, 100))
+    portrait("jessa.png", red, "hair", main=(60, 50, 50), accent=(160, 120, 60), hair=(80, 40, 30),
+             skin=(214, 170, 140))
+    portrait("lira.png", red, "helmet", main=(220, 120, 50), accent=(240, 240, 240), skin=(170, 120, 90))
+    # Old Republic
+    portrait("oren.png", gold, "hood", main=(200, 185, 150), hair=(170, 170, 170), skin=(210, 170, 140),
+             beard=(180, 180, 180))
+    portrait("nyla.png", gold, "hood", main=(50, 50, 70), hair=(20, 20, 30), skin=(140, 190, 200))
+    portrait("tomas.png", gold, "helmet", main=(200, 60, 50), accent=(240, 230, 200), skin=(220, 180, 150))
+
+
 # ---------------------------------------------------------- planets & space
 
 def fbm(h, w, octaves=6, seed=0):
@@ -502,6 +586,8 @@ def main():
     nebula("neb_imperial.jpg", [(90, 30, 120), (30, 40, 120)], 6, 0.6)
     planet("planet_moon.png", 560, [(0, (60, 60, 64)), (0.5, (120, 120, 125)), (0.8, (170, 170, 175)),
                                     (1, (90, 90, 95))], 21, atmo=(150, 150, 170))
+
+    pilots()
 
     # Old Republic era.
     jedi_fighter()

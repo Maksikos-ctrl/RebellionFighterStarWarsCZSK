@@ -8,9 +8,12 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ![Screenshots: Old Republic era](RebellionFighter/docs/screenshots_old_republic.png)
 
+![Screenshots: pilot selection and special abilities](RebellionFighter/docs/screenshots_pilots.png)
+
 ## Features
 
 - Three wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada), **Age of the Empire** (rebel fighter vs. imperial squadrons) and **The Old Republic** (Jedi starfighter vs. Sith fleet), each with its own ships, laser colours, music and boss
+- Nine original pilots, three per war, each with a portrait, their own speed, firepower and hull, and a special ability on Shift: homing missile volley, Force push shockwave, overdrive (triple fire rate), Force focus (enemies slow down) or two wingmen that fly with you
 - A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought, Sith warship) with three attack phases, escorts and a chain-explosion death
 - Power-ups dropped by enemies: shield (absorbs 3 hits), triple laser, hull repair
 - Three locations per war (desert, ocean and lava worlds; ice planet, ringed gas giant, imperial moon; jungle temple world, crystal world, Sith tomb world) with hyperspace jumps between them every three waves
@@ -31,6 +34,7 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 | --- | --- |
 | Arrows / WASD | Fly |
 | Space (or J) | Fire |
+| Shift (or K / E) | Pilot's special ability |
 | Esc / P | Pause |
 | Enter | Select in menus |
 | M | Sound on/off |
@@ -98,19 +102,20 @@ RebellionFighter/
 │   ├── assets.c      textures, fonts, generated glow sprite
 │   ├── audio.c       music, sound effects, radio voice lines (SDL2_mixer)
 │   ├── text.c        text drawing, neon glow text
-│   ├── screens.c     intro crawl, menu, war selection, pause, game over
-│   ├── era.c         the three wars: sides, ships, lasers, music, bosses, locations
+│   ├── screens.c     intro crawl, menu, war and pilot selection, pause, game over
+│   ├── era.c         the three wars: sides, ships, lasers, music, bosses, locations, pilots
+│   ├── abilities.c   pilot special abilities
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
 │   ├── player.c      player ship
 │   ├── enemies.c     enemy types and their behaviour
 │   ├── boss.c        capital ship bosses
 │   ├── powerups.c    shield, triple laser, repair
-│   ├── bullets.c     lasers
+│   ├── bullets.c     lasers and homing missiles
 │   ├── particles.c   explosions, sparks, engine trails
 │   └── starfield.c   parallax background
 ├── assets/           images, fonts, audio/ (generated sounds and music)
 ├── tools/gen_audio.py  synthesizes every sound and music track
-├── tools/gen_art.py    draws the new ships, planets and nebulae
+├── tools/gen_art.py    draws the new ships, planets, nebulae and pilot portraits
 ├── Makefile
 └── CMakeLists.txt
 ```
@@ -118,7 +123,6 @@ RebellionFighter/
 ## Roadmap
 
 - Sprite-sheet animations for explosions and ships
-- Power-ups (shield, double laser), boss fights, levels with different backgrounds
 - Gamepad support
 
 ## Testing shortcuts
