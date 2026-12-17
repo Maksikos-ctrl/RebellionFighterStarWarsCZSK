@@ -14,6 +14,8 @@ typedef struct {
     float size;         /* 1 = normal laser, bigger = heavy bolt */
     bool from_player;
     bool active;
+    bool homing;        /* missile: steers toward the nearest target */
+    float damage;
 } Bullet;
 
 typedef enum {
@@ -40,7 +42,7 @@ typedef struct {
     bool active;
 } Enemy;
 
-#define PLAYER_MAX_HP 6   /* shown as 3 hearts, each hit takes half a heart */
+#define PLAYER_MAX_HP 8   /* most hull any pilot has; 2 points per heart */
 
 typedef enum {
     POWER_SHIELD,   /* absorbs the next 3 hits */
@@ -81,6 +83,9 @@ typedef struct {
     float invuln;       /* blink time after being hit */
     int lives;
     int gun;            /* alternates left/right cannon */
+    int max_hp;         /* depends on the pilot */
+    float speed;        /* pilot multipliers */
+    float firepower;
     int shield_hits;    /* hits the shield can still absorb */
     float double_time;  /* seconds of triple laser left */
     bool alive;
@@ -106,20 +111,27 @@ typedef struct {
     float death_timer;  /* time since the player died */
     bool seen[ENEMY_TYPE_COUNT]; /* for "first time you meet this enemy" radio calls */
     const struct Era *era;
+    const struct Pilot *pilot;
+    float ability_cd;   /* seconds until the special ability is ready */
+    float ability_time; /* seconds the current ability still runs */
+    float shockwave;    /* force push ring age, 0 = none */
+    float shock_x, shock_y;
+    float wing_fire;    /* wingmen fire timer */
+    float wing_x[2], wing_y[2];
     int location;       /* index into era->locations */
     float jump;         /* hyperspace jump time left, 0 = not jumping */
     bool jump_swapped;  /* new location already shown during this jump */
 } Game;
 
 /* game.c */
-void game_reset(App *app, Game *g, const struct Era *era);
+void game_reset(App *app, Game *g, const struct Era *era, const struct Pilot *pilot);
 void game_update(App *app, Game *g, float dt);
 void game_render(App *app, Game *g);
 bool game_finished(const Game *g);
 void game_add_shake(Game *g, float amount);
 
 /* player.c */
-void player_reset(Player *p);
+void player_reset(Player *p, const struct Pilot *pilot);
 void player_update(App *app, Game *g, float dt);
 void player_render(App *app, const Game *g, float ox, float oy);
 /* Draws a player ship sprite with engine glow; width in pixels, height from the sprite. */
@@ -128,7 +140,9 @@ void player_draw_ship(App *app, SDL_Texture *tex, SDL_Color engine, float x, flo
 
 /* bullets.c */
 void bullet_fire(Game *g, float x, float y, float vx, float vy, float size, bool from_player);
-void bullets_update(Game *g, float dt);
+void bullet_fire_missile(Game *g, float x, float y, float vx, float vy);
+/* enemy_dt is the slowed-down time step for enemy shots. */
+void bullets_update(Game *g, float dt, float enemy_dt);
 void bullets_render(App *app, const Game *g, float ox, float oy);
 
 /* powerups.c */
@@ -136,6 +150,13 @@ void powerup_maybe_drop(Game *g, float x, float y, bool big_enemy);
 void powerups_update(Game *g, float dt);
 void powerups_render(App *app, const Game *g, float ox, float oy);
 void player_render_shield(App *app, const Game *g, float ox, float oy);
+
+/* abilities.c */
+void ability_update(App *app, Game *g, float dt);
+float ability_enemy_time_scale(const Game *g);
+float ability_fire_rate(const Game *g);
+void ability_render(App *app, const Game *g, float ox, float oy);
+void ability_render_hud(App *app, const Game *g);
 
 /* boss.c */
 void boss_start(Game *g);
@@ -148,6 +169,8 @@ bool boss_damage(Game *g, float amount, float x, float y);
 
 /* game.c */
 void game_damage_player(Game *g);
+void game_kill_enemy(Game *g, Enemy *e);
+void game_hit_boss(Game *g, float damage, float x, float y);
 
 /* enemies.c */
 void enemy_spawn(Game *g);

@@ -30,7 +30,7 @@ void powerup_maybe_drop(Game *g, float x, float y, bool big_enemy)
     else if (roll < 70) type = POWER_DOUBLE;
     else type = POWER_REPAIR;
     /* No point dropping a repair kit when the hull is fine. */
-    if (type == POWER_REPAIR && g->player.lives >= PLAYER_MAX_HP)
+    if (type == POWER_REPAIR && g->player.lives >= g->player.max_hp)
         type = rand() % 2 ? POWER_SHIELD : POWER_DOUBLE;
 
     for (int i = 0; i < MAX_POWERUPS; i++) {
@@ -53,7 +53,7 @@ static void apply(Game *g, PowerType type)
         pl->double_time = 12.0f;
         break;
     case POWER_REPAIR:
-        pl->lives = SDL_min(PLAYER_MAX_HP, pl->lives + 2);
+        pl->lives = SDL_min(pl->max_hp, pl->lives + 2);
         break;
     default:
         break;

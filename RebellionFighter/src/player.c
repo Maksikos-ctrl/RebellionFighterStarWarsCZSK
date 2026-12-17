@@ -9,12 +9,15 @@
 #define PLAYER_H 90
 #define FIRE_COOLDOWN 0.14f
 
-void player_reset(Player *p)
+void player_reset(Player *p, const Pilot *pilot)
 {
     *p = (Player){0};
+    p->max_hp = pilot->hull;
+    p->speed = pilot->speed;
+    p->firepower = pilot->firepower;
     p->x = SCREEN_W / 2.0f;
     p->y = SCREEN_H - 110.0f;
-    p->lives = PLAYER_MAX_HP;
+    p->lives = p->max_hp;
     p->alive = true;
     p->invuln = 1.5f;
 }
@@ -34,11 +37,12 @@ void player_update(App *app, Game *g, float dt)
     if (tx && ty) { tx *= 0.7071f; ty *= 0.7071f; }
 
     /* Smooth acceleration feels like a ship with mass instead of an instant cursor. */
-    p->vx = approachf(p->vx, tx * PLAYER_SPEED, 10.0f, dt);
-    p->vy = approachf(p->vy, ty * PLAYER_SPEED, 10.0f, dt);
+    float speed = PLAYER_SPEED * p->speed;
+    p->vx = approachf(p->vx, tx * speed, 10.0f, dt);
+    p->vy = approachf(p->vy, ty * speed, 10.0f, dt);
     p->x = clampf(p->x + p->vx * dt, PLAYER_W / 2.0f, SCREEN_W - PLAYER_W / 2.0f);
     p->y = clampf(p->y + p->vy * dt, SCREEN_H * 0.35f, SCREEN_H - PLAYER_H / 2.0f);
-    p->bank = approachf(p->bank, p->vx / PLAYER_SPEED, 8.0f, dt);
+    p->bank = approachf(p->bank, clampf(p->vx / PLAYER_SPEED, -1, 1), 8.0f, dt);
 
     if (p->invuln > 0) p->invuln -= dt;
     if (p->fire_cd > 0) p->fire_cd -= dt;
@@ -54,7 +58,7 @@ void player_update(App *app, Game *g, float dt)
         }
         audio_play(SFX_LASER_PLAYER);
         p->gun ^= 1;
-        p->fire_cd = FIRE_COOLDOWN;
+        p->fire_cd = FIRE_COOLDOWN / (p->firepower * ability_fire_rate(g));
     }
 
     /* Two engines leave a trail in the era's engine colour. */

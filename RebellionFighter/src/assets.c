@@ -74,6 +74,12 @@ static const char *PLANET_FILES[LOC_COUNT] = {
     "locations/planet_jungle.png", "locations/planet_crystal.png", "locations/planet_tomb.png",
 };
 
+static const char *PORTRAIT_FILES[PORTRAIT_COUNT] = {
+    "sprites/pilots/varro.png", "sprites/pilots/aela.png", "sprites/pilots/dax.png",
+    "sprites/pilots/kael.png", "sprites/pilots/jessa.png", "sprites/pilots/lira.png",
+    "sprites/pilots/oren.png", "sprites/pilots/nyla.png", "sprites/pilots/tomas.png",
+};
+
 bool assets_load(App *app)
 {
     char *bp = SDL_GetBasePath();
@@ -86,6 +92,8 @@ bool assets_load(App *app)
     bool ok = true;
     for (int i = 0; i < SHIP_COUNT; i++)
         ok &= (a->ships[i] = load_texture(r, SHIP_FILES[i])) != NULL;
+    for (int i = 0; i < PORTRAIT_COUNT; i++)
+        ok &= (a->portraits[i] = load_texture(r, PORTRAIT_FILES[i])) != NULL;
     for (int i = 0; i < LOC_COUNT; i++) {
         ok &= (a->nebula[i] = load_texture(r, NEBULA_FILES[i])) != NULL;
         ok &= (a->planet[i] = load_texture(r, PLANET_FILES[i])) != NULL;
@@ -108,6 +116,9 @@ void assets_free(Assets *a)
     for (int i = 0; i < SHIP_COUNT; i++)
         if (a->ships[i])
             SDL_DestroyTexture(a->ships[i]);
+    for (int i = 0; i < PORTRAIT_COUNT; i++)
+        if (a->portraits[i])
+            SDL_DestroyTexture(a->portraits[i]);
     for (int i = 0; i < LOC_COUNT; i++) {
         if (a->nebula[i])
             SDL_DestroyTexture(a->nebula[i]);

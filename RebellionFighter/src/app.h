@@ -18,6 +18,7 @@ typedef enum {
     STATE_INTRO,
     STATE_MENU,
     STATE_ERA_SELECT,
+    STATE_PILOT_SELECT,
     STATE_PLAY,
     STATE_PAUSE,
     STATE_GAMEOVER,
@@ -55,8 +56,16 @@ typedef enum {
     LOC_COUNT
 } LocationId;
 
+typedef enum {
+    PORTRAIT_VARRO, PORTRAIT_AELA, PORTRAIT_DAX,
+    PORTRAIT_KAEL, PORTRAIT_JESSA, PORTRAIT_LIRA,
+    PORTRAIT_OREN, PORTRAIT_NYLA, PORTRAIT_TOMAS,
+    PORTRAIT_COUNT
+} PortraitId;
+
 typedef struct {
     SDL_Texture *ships[SHIP_COUNT];
+    SDL_Texture *portraits[PORTRAIT_COUNT];
     SDL_Texture *nebula[LOC_COUNT];
     SDL_Texture *planet[LOC_COUNT];
     SDL_Texture *heart;
@@ -80,6 +89,7 @@ typedef struct App {
     bool show_fps;
     int high_score;
     int era;          /* index into ERAS */
+    int pilot;        /* index into ERAS[era].pilots */
 } App;
 
 /* Switch state; runs the enter hook of the new state. */

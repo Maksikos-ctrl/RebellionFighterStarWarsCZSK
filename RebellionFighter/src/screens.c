@@ -207,7 +207,7 @@ void menu_render(App *app)
                      SDL_sinf(menu_t * 0.9f) * 0.5f, 1.0f, 255);
 
     text_draw(r, app->assets.font_small,
-              "Arrows/WASD - fly    Space - fire    Esc - pause    M - sound    F1 - FPS    F11 - fullscreen",
+              "Arrows/WASD - fly    Space - fire    Shift - ability    Esc - pause    M - sound    F11 - fullscreen",
               SCREEN_W / 2, SCREEN_H - 40, GREY, ALIGN_CENTER);
 }
 
@@ -237,8 +237,7 @@ void era_select_update(App *app, float dt)
     }
     if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
         audio_play(SFX_MENU_SELECT);
-        audio_play(SFX_WHOOSH);
-        app_set_state(app, STATE_PLAY);
+        app_set_state(app, STATE_PILOT_SELECT);
     } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN)) {
         app_set_state(app, STATE_MENU);
     }
@@ -333,6 +332,138 @@ void era_select_render(App *app)
     int total = ERA_COUNT * CARD_W + (ERA_COUNT - 1) * CARD_GAP;
     for (int i = 0; i < ERA_COUNT; i++)
         draw_era_card(app, i, (SCREEN_W - total) / 2 + i * (CARD_W + CARD_GAP), i == app->era);
+    text_draw(r, app->assets.font_small, "Left/Right - choose     Enter - launch     Esc - back",
+              SCREEN_W / 2, SCREEN_H - 50, GREY, ALIGN_CENTER);
+}
+
+/* ----------------------------------------------------------- pilot select */
+
+static float pilot_t;
+
+void pilot_select_enter(App *app)
+{
+    pilot_t = 0;
+    if (app->pilot < 0 || app->pilot >= PILOTS_PER_ERA)
+        app->pilot = 0;
+}
+
+void pilot_select_update(App *app, float dt)
+{
+    const Input *in = &app->input;
+    pilot_t += dt;
+    starfield_update(dt, 1.0f);
+    particles_update(dt);
+    if (input_pressed(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A)) {
+        app->pilot = (app->pilot + PILOTS_PER_ERA - 1) % PILOTS_PER_ERA;
+        audio_play(SFX_MENU_MOVE);
+    }
+    if (input_pressed(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D)) {
+        app->pilot = (app->pilot + 1) % PILOTS_PER_ERA;
+        audio_play(SFX_MENU_MOVE);
+    }
+    if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
+        audio_play(SFX_MENU_SELECT);
+        audio_play(SFX_WHOOSH);
+        app_set_state(app, STATE_PLAY);
+    } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN)) {
+        app_set_state(app, STATE_ERA_SELECT);
+    }
+}
+
+/* One stat as a row of segments; value is a multiplier around 1.0. */
+static void draw_stat(SDL_Renderer *r, TTF_Font *font, const char *label, float fill, int x, int y,
+                      Uint8 alpha)
+{
+    text_draw(r, font, label, x, y - 4, (SDL_Color){170, 170, 190, alpha}, ALIGN_LEFT);
+    int segs = 10, sw = 18, gap = 4, bx = x + 120;
+    int on = (int)(clampf(fill, 0, 1) * segs + 0.5f);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int i = 0; i < segs; i++) {
+        if (i < on)
+            SDL_SetRenderDrawColor(r, 255, 200, 80, alpha);
+        else
+            SDL_SetRenderDrawColor(r, 255, 255, 255, (Uint8)(alpha / 6));
+        SDL_Rect s = {bx + i * (sw + gap), y + 4, sw, 12};
+        SDL_RenderFillRect(r, &s);
+    }
+}
+
+static void draw_pilot_card(App *app, const Era *era, int index, int x, bool selected)
+{
+    SDL_Renderer *r = app->renderer;
+    const Pilot *p = &era->pilots[index];
+    const AbilityInfo *ab = &ABILITIES[p->ability];
+    const int w = CARD_W, h = 520, y = 120;
+    float pulse = 0.6f + 0.4f * SDL_sinf(pilot_t * 4);
+    Uint8 alpha = selected ? 255 : 140;
+
+    SDL_Rect card = {x, y, w, h};
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, 10, 14, 30, 200);
+    SDL_RenderFillRect(r, &card);
+    if (selected) {
+        SDL_SetRenderDrawColor(r, 255, 210, 80, (Uint8)(160 + 95 * pulse));
+        for (int k = 0; k < 3; k++) {
+            SDL_Rect b = {x - k, y - k, w + 2 * k, h + 2 * k};
+            SDL_RenderDrawRect(r, &b);
+        }
+    } else {
+        SDL_SetRenderDrawColor(r, 120, 120, 140, 160);
+        SDL_RenderDrawRect(r, &card);
+    }
+
+    /* Portrait with a soft light behind it. */
+    int cx = x + w / 2;
+    SDL_Texture *glow = app->assets.glow;
+    SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD);
+    SDL_SetTextureColorMod(glow, era->engine.r, era->engine.g, era->engine.b);
+    SDL_SetTextureAlphaMod(glow, selected ? 140 : 50);
+    SDL_Rect gl = {cx - 150, y + 10, 300, 230};
+    SDL_RenderCopy(r, glow, NULL, &gl);
+    SDL_SetTextureColorMod(glow, 255, 255, 255);
+    SDL_SetTextureAlphaMod(glow, 255);
+
+    SDL_Texture *por = app->assets.portraits[p->portrait];
+    float bob = selected ? SDL_sinf(pilot_t * 2) * 3 : 0;
+    SDL_SetTextureAlphaMod(por, alpha);
+    SDL_Rect pd = {cx - 80, (int)(y + 20 + bob), 160, 200};
+    SDL_RenderCopy(r, por, NULL, &pd);
+    SDL_SetTextureAlphaMod(por, 255);
+
+    SDL_Color gold = {255, 220, 90, alpha};
+    SDL_Color text = {230, 230, 240, alpha};
+    if (selected)
+        text_draw_glow(r, app->assets.font_medium, p->name, cx, y + 232, gold,
+                       (SDL_Color){255, 140, 0, 255}, ALIGN_CENTER);
+    else
+        text_draw(r, app->assets.font_medium, p->name, cx, y + 232, gold, ALIGN_CENTER);
+    text_draw(r, app->assets.font_small, p->role, cx, y + 274, text, ALIGN_CENTER);
+
+    int sx = x + 30;
+    draw_stat(r, app->assets.font_small, "SPEED", (p->speed - 0.7f) / 0.6f, sx, y + 320, alpha);
+    draw_stat(r, app->assets.font_small, "FIREPOWER", (p->firepower - 0.7f) / 0.6f, sx, y + 352,
+              alpha);
+    draw_stat(r, app->assets.font_small, "HULL", p->hull / 10.0f, sx, y + 384, alpha);
+
+    text_draw(r, app->assets.font_small, "SPECIAL", cx, y + 430, (SDL_Color){170, 170, 190, alpha},
+              ALIGN_CENTER);
+    text_draw(r, app->assets.font_small, ab->name, cx, y + 456,
+              (SDL_Color){120, 220, 255, alpha}, ALIGN_CENTER);
+    text_draw(r, app->assets.font_small, ab->desc, cx, y + 482, text, ALIGN_CENTER);
+}
+
+void pilot_select_render(App *app)
+{
+    SDL_Renderer *r = app->renderer;
+    const Era *era = &ERAS[app->era];
+    starfield_render(app, 0, 0);
+    text_draw_glow(r, app->assets.font_medium, "CHOOSE YOUR PILOT", SCREEN_W / 2, 36, WHITE,
+                   (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
+    text_draw(r, app->assets.font_small, era->title, SCREEN_W / 2, 80, GOLD, ALIGN_CENTER);
+    int total = PILOTS_PER_ERA * CARD_W + (PILOTS_PER_ERA - 1) * CARD_GAP;
+    for (int i = 0; i < PILOTS_PER_ERA; i++)
+        draw_pilot_card(app, era, i, (SCREEN_W - total) / 2 + i * (CARD_W + CARD_GAP),
+                        i == app->pilot);
     text_draw(r, app->assets.font_small, "Left/Right - choose     Enter - launch     Esc - back",
               SCREEN_W / 2, SCREEN_H - 50, GREY, ALIGN_CENTER);
 }
