@@ -82,7 +82,9 @@ void app_set_state(App *app, GameState next)
         if (prev != STATE_PAUSE && prev != STATE_SHOP) {
             starfield_init();
             int start_wave = app->resume ? app->save.wave : 1;
-            game_reset(app, &game, &ERAS[app->era], &ERAS[app->era].pilots[app->pilot], start_wave);
+            const Era *era = &ERAS[app->era];
+            const Pilot *pilots[MAX_PLAYERS] = {&era->pilots[app->pilot], &era->pilots[app->pilot2]};
+            game_reset(app, &game, era, pilots, app->players, start_wave);
             if (app->resume) {
                 game.score = app->save.score;
                 game.kills = app->save.kills;
@@ -90,10 +92,13 @@ void app_set_state(App *app, GameState next)
                 for (int i = 0; i < UPG_COUNT; i++)
                     game.upg[i] = app->save.upg[i];
                 game_apply_upgrades(&game);
-                game.player.lives = game.player.max_hp;
-                game.player.shield_hits = game.upg[UPG_SHIELD];
+                for (int i = 0; i < game.player_count; i++) {
+                    game.players[i].lives = game.players[i].max_hp;
+                    game.players[i].shield_hits = game.upg[UPG_SHIELD];
+                }
             }
             app->resume = false;
+            game.survival = app->survival;
         }
         break;
     case STATE_VICTORY:
@@ -108,9 +113,12 @@ void app_set_state(App *app, GameState next)
     case STATE_SHOP:
         shop_enter(app, &game);
         break;
+    case STATE_RECORDS:
+        records_screen_enter(app);
+        break;
     case STATE_GAMEOVER:
         audio_music(MUSIC_NONE);
-        gameover_enter(app, game.score);
+        gameover_enter(app, &game);
         highscore_save(app->high_score);
         break;
     default:
@@ -149,12 +157,16 @@ static void update(App *app, float dt)
             break;
         }
         game_update(app, &game, dt);
-        if (game.checkpoint) {
+        if (game.checkpoint && game.survival) {
+            game.checkpoint = false;   /* survival runs aren't saved */
+        } else if (game.checkpoint) {
             /* Autosave at the start of every planet. */
             game.checkpoint = false;
             app->save.has_checkpoint = true;
             app->save.era = app->era;
             app->save.pilot = app->pilot;
+            app->save.players = app->players;
+            app->save.pilot2 = app->pilot2;
             app->save.wave = game.wave;
             app->save.score = game.score;
             app->save.kills = game.kills;
@@ -183,6 +195,9 @@ static void update(App *app, float dt)
     case STATE_SHOP:
         shop_update(app, &game, dt);
         break;
+    case STATE_RECORDS:
+        records_screen_update(app, dt);
+        break;
     default:
         break;
     }
@@ -204,6 +219,7 @@ static void render(App *app)
     case STATE_GAMEOVER: gameover_render(app, &game); break;
     case STATE_VICTORY:  victory_render(app); break;
     case STATE_SHOP:     shop_render(app, &game); break;
+    case STATE_RECORDS:  records_screen_render(app); break;
     default: break;
     }
 
@@ -224,6 +240,9 @@ static bool init(App *app)
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return false;
     }
+    /* Gamepads are optional: keep going if the subsystem is missing. */
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0)
+        fprintf(stderr, "No gamepad support: %s\n", SDL_GetError());
     if (!(IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG) & IMG_INIT_PNG)) {
         fprintf(stderr, "IMG_Init: %s\n", IMG_GetError());
         return false;
@@ -264,6 +283,7 @@ static bool init(App *app)
 static void shutdown_app(App *app)
 {
     audio_quit();
+    input_shutdown();
     intro_free();
     victory_free();
     assets_free(&app->assets);
@@ -288,11 +308,15 @@ int main(int argc, char *argv[])
 
     app.high_score = highscore_load();
     save_load(&app.save);
-    if (app.save.era >= ERA_COUNT || app.save.pilot >= PILOTS_PER_ERA)
+    records_load(&app.records);
+    app.players = 1;
+    if (app.save.era >= ERA_COUNT || app.save.pilot >= PILOTS_PER_ERA || app.save.pilot2 >= PILOTS_PER_ERA)
         app.save.has_checkpoint = false;
     if (app.save.has_checkpoint) {
         app.era = app.save.era;
         app.pilot = app.save.pilot;
+        app.pilot2 = app.save.pilot2;
+        app.players = app.save.players;
     }
     starfield_init();
     app_set_state(&app, STATE_INTRO);
@@ -310,6 +334,7 @@ int main(int argc, char *argv[])
         SDL_Event e;
         while (SDL_PollEvent(&e))
             input_handle_event(&app.input, &e);
+        input_poll_gamepad(&app.input);
         if (app.input.quit)
             break;
 

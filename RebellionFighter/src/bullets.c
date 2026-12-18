@@ -32,7 +32,7 @@ static void steer(Game *g, Bullet *b, float dt)
     float best = 1e9f, tx = 0, ty = 0;
     for (int i = 0; i < MAX_ENEMIES; i++) {
         const Enemy *e = &g->enemies[i];
-        if (!e->active || e->y < 0)
+        if (!e->active || e->y < 0 || e->type == ENEMY_OBSTACLE)
             continue;
         float d = (e->x - b->x) * (e->x - b->x) + (e->y - b->y) * (e->y - b->y);
         if (d < best) { best = d; tx = e->x; ty = e->y; }

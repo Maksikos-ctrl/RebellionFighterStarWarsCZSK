@@ -1,0 +1,118 @@
+# Builds ready-to-play packages for Windows, macOS and Linux.
+#
+# Every push and pull request: the packages are attached to the workflow run
+# (Actions tab -> the run -> Artifacts).
+# A tag like v1.0: the same packages are also published as a GitHub release.
+#   git tag v1.0 && git push origin v1.0
+name: Build
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-SDL2_image
+            mingw-w64-ucrt-x86_64-SDL2_ttf
+            mingw-w64-ucrt-x86_64-SDL2_mixer
+      - name: Build
+        working-directory: RebellionFighter
+        # -mwindows: no console window behind the game.
+        run: make LDFLAGS=-mwindows
+      - name: Package
+        working-directory: RebellionFighter
+        run: |
+          out=dist/RebellionFighter
+          mkdir -p "$out"
+          cp rebellion-fighter.exe "$out/RebellionFighter.exe"
+          cp -r assets "$out/"
+          # Every DLL the game needs from MSYS2, including SDL's own dependencies.
+          ldd rebellion-fighter.exe | awk '{print $3}' | grep -i '^/ucrt64/' | sort -u | xargs -I{} cp {} "$out/"
+          ls "$out"
+          cd dist && zip -qr ../RebellionFighter-Windows.zip RebellionFighter
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RebellionFighter-Windows
+          path: RebellionFighter/RebellionFighter-Windows.zip
+
+  macos:
+    # One universal app (Apple Silicon + Intel) built against the official SDL2
+    # frameworks; Homebrew no longer has packages for Intel Macs.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and package
+        working-directory: RebellionFighter
+        run: sh packaging/build_macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RebellionFighter-macOS
+          path: RebellionFighter/RebellionFighter-macOS.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install SDL2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev
+      - name: Build and test
+        working-directory: RebellionFighter
+        run: |
+          make
+          make test
+      - name: Package
+        working-directory: RebellionFighter
+        run: |
+          out=dist/RebellionFighter
+          mkdir -p "$out"
+          cp rebellion-fighter "$out/"
+          cp -r assets "$out/"
+          tar -czf RebellionFighter-Linux.tar.gz -C dist RebellionFighter
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RebellionFighter-Linux
+          path: RebellionFighter/RebellionFighter-Linux.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l packages
+          gh release create "$GITHUB_REF_NAME" packages/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Rebellion Fighter $GITHUB_REF_NAME" \
+            --generate-notes

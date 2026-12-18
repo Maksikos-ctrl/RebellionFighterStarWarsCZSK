@@ -7,6 +7,7 @@
 
 #include "input.h"
 #include "save.h"
+#include "records.h"
 
 /* Logical resolution. The window can be resized; SDL scales everything. */
 #define SCREEN_W 1280
@@ -25,6 +26,7 @@ typedef enum {
     STATE_GAMEOVER,
     STATE_VICTORY,
     STATE_SHOP,
+    STATE_RECORDS,
     STATE_QUIT
 } GameState;
 
@@ -43,6 +45,11 @@ typedef enum {
     SHIP_SITH_GUNSHIP,
     SHIP_SITH_BOMBER,
     SHIP_BOSS_SITH_WARSHIP,
+    SHIP_SPEEDER,          /* ground runs */
+    SHIP_SPEEDER_ENEMY,
+    SHIP_TURRET,
+    SHIP_ROCK,
+    SHIP_TREE,
     SHIP_COUNT
 } ShipSprite;
 
@@ -71,6 +78,7 @@ typedef struct {
     SDL_Texture *portraits[PORTRAIT_COUNT];
     SDL_Texture *nebula[LOC_COUNT];
     SDL_Texture *planet[LOC_COUNT];
+    SDL_Texture *ground[LOC_COUNT];   /* surface for the low-level ground run */
     SDL_Texture *heart;
     SDL_Texture *heart_half;
     SDL_Texture *background;
@@ -93,8 +101,12 @@ typedef struct App {
     int high_score;
     int era;          /* index into ERAS */
     int pilot;        /* index into ERAS[era].pilots */
+    int pilot2;       /* player 2's pilot in co-op */
+    int players;      /* 1, or 2 for co-op */
     SaveData save;    /* checkpoint and won wars */
     bool resume;      /* next game starts from the checkpoint */
+    bool survival;    /* endless survival mode instead of the campaign */
+    Records records;  /* survival leaderboard */
 } App;
 
 /* Switch state; runs the enter hook of the new state. */

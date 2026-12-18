@@ -14,11 +14,16 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ![Screenshot: the hangar between planets](RebellionFighter/docs/screenshot_hangar.png)
 
+![Screenshots: ground runs](RebellionFighter/docs/screenshots_ground.png)
+
 ## Features
 
 - Three wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada), **Age of the Empire** (rebel fighter vs. imperial squadrons) and **The Old Republic** (Jedi starfighter vs. Sith fleet), each with its own ships, laser colours, music and boss
 - Nine original pilots, three per war, each with a portrait, their own speed, firepower and hull, and a special ability on Shift: homing missile volley, Force push shockwave, overdrive (triple fire rate), Force focus (enemies slow down) or two wingmen that fly with you
 - A full campaign per war: three planets, nine waves and a boss on every planet. Destroy the last capital ship to win and see the ending: the fleet celebrates with fireworks, jumps home in formation, an epilogue crawl tells what happened next and your pilot gets a medal (with its own victory march)
+- Ground runs: the middle wave of every planet drops the squadron to the surface on speeder bikes, over dunes, ice fields, lava, jungle canopy, crystal plains and more, with enemy speeders, gun turrets and rocks to steer around
+- Two-player co-op on one computer: each player picks a pilot, shares score, credits and upgrades; a pilot who is shot down rejoins at the next planet
+- Survival mode: endless waves across every location with no shop and ever tougher enemies; the best ten runs go on a records table with your initials
 - A hangar between planets: spend credits earned from kills and bosses on rapid fire, laser power, a shield generator, hull plating, engines, a faster ability recharge or hull repair (three levels each, kept in the save)
 - Autosave at the start of every planet: **Continue** in the main menu picks up where you left off, and after a game over Enter retries from the current planet. Won wars are marked on the war selection screen
 - A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought, Sith warship) with three attack phases, escorts and a chain-explosion death
@@ -37,16 +42,40 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| Arrows / WASD | Fly |
-| Space (or J) | Fire |
-| Shift (or K / E) | Pilot's special ability |
-| Esc / P | Pause |
-| Enter | Select in menus |
-| M | Sound on/off |
-| F1 | Show FPS |
-| F11 | Fullscreen |
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Fly | Arrows / WASD | Left stick / D-pad |
+| Fire | Space (or J) | A / right trigger |
+| Pilot's special ability | Shift (or K / E) | X / Y / LB / RB |
+| Select in menus | Enter | A |
+| Back in menus | Esc | B |
+| Pause | Esc / P | Start |
+| Sound on/off | M | |
+| Show FPS | F1 | |
+| Fullscreen | F11 | |
+
+In **co-op** player 1 flies with WASD, fires with Space and uses the ability with Left Shift; player 2 uses the arrows, Right Ctrl or Enter (or Numpad 0) to fire and Right Shift to use the ability. With two gamepads each player gets one; with one gamepad it goes to player 2 and player 1 keeps the keyboard.
+
+Any controller SDL knows (Xbox, PlayStation, Switch Pro and most others) works, including plugging it in while the game runs. It rumbles when you take a hit and when a capital ship goes down. `make test` checks the gamepad mapping with a virtual controller.
+
+## Download
+
+Ready-to-play builds are on the [Releases page](https://github.com/Maksikos-ctrl/RebellionFighterStarWarsCZSK/releases): no compiler or SDL install needed.
+
+| System | File | How to start |
+|---|---|---|
+| Windows 10/11 | `RebellionFighter-Windows.zip` | Unzip and run `RebellionFighter.exe`. If SmartScreen warns, click *More info* → *Run anyway*. |
+| macOS 10.13+ (Apple Silicon and Intel) | `RebellionFighter-macOS.zip` | Unzip and move *Rebellion Fighter* to Applications. The first time, right-click it → *Open* → *Open* (the app isn't notarized). |
+| Linux | `RebellionFighter-Linux.tar.gz` | Install the SDL2 runtime (`sudo apt install libsdl2-2.0-0 libsdl2-image-2.0-0 libsdl2-ttf-2.0-0 libsdl2-mixer-2.0-0`), unpack and run `./rebellion-fighter`. |
+
+If macOS says the app "is damaged", run `xattr -cr "/Applications/Rebellion Fighter.app"` once in Terminal.
+
+The builds are made by GitHub Actions (`.github/workflows/build.yml`). Every push builds them (Actions tab → the run → *Artifacts*). To publish a release, push a version tag:
+
+```sh
+git tag v1.0
+git push origin v1.0
+```
 
 ## Building
 
@@ -114,6 +143,7 @@ RebellionFighter/
 │   ├── abilities.c   pilot special abilities
 │   ├── victory.c     the ending: celebration, flight home, epilogue crawl, medal
 │   ├── shop.c        the hangar: upgrades between planets
+│   ├── records.c     survival records table (records.txt)
 │   ├── save.c        checkpoint and won wars (save.txt next to the high score)
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
 │   ├── player.c      player ship
@@ -123,9 +153,10 @@ RebellionFighter/
 │   ├── bullets.c     lasers and homing missiles
 │   ├── particles.c   explosions, sparks, engine trails
 │   └── starfield.c   parallax background
-├── assets/           images, fonts, audio/ (generated sounds and music)
+├── assets/           images, fonts (sans.ttf is Liberation Sans, SIL OFL, see LICENSE-sans.txt), audio/
+├── packaging/        macOS app bundle: Info.plist and build_macos.sh (universal build)
 ├── tools/gen_audio.py  synthesizes every sound and music track
-├── tools/gen_art.py    draws the new ships, planets, nebulae and pilot portraits
+├── tools/gen_art.py    draws the new ships, planets, nebulae, pilot portraits and ground-run art
 ├── Makefile
 └── CMakeLists.txt
 ```
@@ -133,7 +164,6 @@ RebellionFighter/
 ## Roadmap
 
 - Sprite-sheet animations for explosions and ships
-- Gamepad support
 
 ## Testing shortcuts
 
@@ -141,7 +171,7 @@ RebellionFighter/
 
 ## Saves
 
-The game keeps `highscore.txt` and `save.txt` in the user's data folder (`SDL_GetPrefPath`): `~/.local/share/RebellionFighter/RebellionFighter/` on Linux, `~/Library/Application Support/RebellionFighter/RebellionFighter/` on macOS, `%APPDATA%\RebellionFighter\RebellionFighter\` on Windows. Delete `save.txt` to reset the campaign progress.
+The game keeps `highscore.txt`, `save.txt` and `records.txt` (survival records) in the user's data folder (`SDL_GetPrefPath`): `~/.local/share/RebellionFighter/RebellionFighter/` on Linux, `~/Library/Application Support/RebellionFighter/RebellionFighter/` on macOS, `%APPDATA%\RebellionFighter\RebellionFighter\` on Windows. Delete `save.txt` to reset the campaign progress.
 
 ## Audio
 

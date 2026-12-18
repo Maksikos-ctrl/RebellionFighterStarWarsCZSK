@@ -10,6 +10,7 @@
 typedef struct {
     bool has_checkpoint;
     int era, pilot;
+    int players, pilot2;      /* co-op: 2 players and the second pilot */
     int wave;          /* first wave of the planet to start from */
     int score;
     int kills;

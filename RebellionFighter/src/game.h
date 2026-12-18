@@ -24,6 +24,10 @@ typedef enum {
     ENEMY_GUNNER,      /* stops near the top and fires aimed bursts */
     ENEMY_INTERCEPTOR, /* fast, swoops in from the side, fires 3-shot bursts */
     ENEMY_BOMBER,      /* big and slow, fires spreads of heavy bolts */
+    /* Ground runs only: */
+    ENEMY_SPEEDER,     /* enemy speeder bike, weaves and shoots straight ahead */
+    ENEMY_TURRET,      /* gun emplacement on the ground, scrolls past and aims */
+    ENEMY_OBSTACLE,    /* rock or tree: can't be destroyed, don't fly into it */
     ENEMY_TYPE_COUNT
 } EnemyType;
 
@@ -101,17 +105,28 @@ typedef struct {
     int shield_hits;    /* hits the shield can still absorb */
     float double_time;  /* seconds of triple laser left */
     bool alive;
+    int id;             /* 0 = player 1, 1 = player 2 */
+    const struct Pilot *pilot;
+    float ability_cd;   /* seconds until the special ability is ready */
+    float ability_time; /* seconds the current ability still runs */
+    float shockwave;    /* force push ring age, 0 = none */
+    float shock_x, shock_y;
+    float wing_fire;    /* wingmen fire timer */
+    float wing_x[2], wing_y[2];
+    const char *popup;  /* short text over the ship after a pickup */
+    float popup_time;
 } Player;
 
+#define MAX_PLAYERS 2
+
 typedef struct {
-    Player player;
+    Player players[MAX_PLAYERS];
+    int player_count;   /* 1, or 2 in co-op */
     Bullet bullets[MAX_BULLETS];
     Enemy enemies[MAX_ENEMIES];
     PowerUp powerups[MAX_POWERUPS];
     Boss boss;
     float boss_banner;  /* "WARNING" banner time left */
-    const char *popup;  /* short text over the player after a pickup */
-    float popup_time;
     int score;
     int kills;
     int wave;
@@ -120,16 +135,9 @@ typedef struct {
     float banner;       /* "WAVE N" banner time left */
     float shake;        /* camera shake strength in pixels */
     float hurt_flash;   /* red screen flash */
-    float death_timer;  /* time since the player died */
+    float death_timer;  /* time since the last player died */
     bool seen[ENEMY_TYPE_COUNT]; /* for "first time you meet this enemy" radio calls */
     const struct Era *era;
-    const struct Pilot *pilot;
-    float ability_cd;   /* seconds until the special ability is ready */
-    float ability_time; /* seconds the current ability still runs */
-    float shockwave;    /* force push ring age, 0 = none */
-    float shock_x, shock_y;
-    float wing_fire;    /* wingmen fire timer */
-    float wing_x[2], wing_y[2];
     int location;       /* index into era->locations */
     float jump;         /* hyperspace jump time left, 0 = not jumping */
     bool jump_swapped;  /* new location already shown during this jump */
@@ -140,12 +148,23 @@ typedef struct {
     bool want_shop;     /* main.c switches to the hangar screen */
     float saved_toast;  /* "PROGRESS SAVED" text time left */
     bool victory;       /* last boss destroyed: the campaign is won */
+    bool survival;      /* endless mode: no hangar, no saves, planets repeat */
+    float ground;       /* 0 = in space, 1 = skimming the surface (blends during descent) */
+    float ground_scroll;/* how far the surface has scrolled, in pixels */
     float victory_time; /* seconds since the victory */
 } Game;
 
 /* game.c */
 /* start_wave is 1 for a new campaign, or the checkpoint wave when continuing. */
-void game_reset(App *app, Game *g, const struct Era *era, const struct Pilot *pilot, int start_wave);
+/* pilots[i] flies for player i; count is 1, or 2 in co-op. */
+void game_reset(App *app, Game *g, const struct Era *era, const struct Pilot *const *pilots, int count,
+                int start_wave);
+/* Closest living player to a point (for enemy aim), or NULL if everyone is down. */
+Player *game_nearest_player(Game *g, float x, float y);
+bool game_any_alive(const Game *g);
+/* The middle wave of every planet is a low-level run over its surface. */
+bool game_is_ground_wave(int wave);
+#define GROUND_SPEED 420.0f   /* pixels per second the surface scrolls by */
 void game_update(App *app, Game *g, float dt);
 void game_render(App *app, Game *g);
 bool game_finished(const Game *g);
@@ -156,9 +175,15 @@ void game_apply_upgrades(Game *g);
 void game_leave_shop(Game *g);
 
 /* player.c */
-void player_reset(Player *p, const struct Pilot *pilot);
-void player_update(App *app, Game *g, float dt);
-void player_render(App *app, const Game *g, float ox, float oy);
+typedef struct {
+    float dx, dy;       /* -1..1 */
+    bool fire;          /* held */
+    bool ability;       /* pressed this update */
+} Controls;
+void player_controls(const App *app, const Game *g, const Player *p, Controls *c);
+void player_reset(Player *p, const struct Pilot *pilot, int id, int count);
+void player_update(App *app, Game *g, Player *p, float dt);
+void player_render(App *app, const Game *g, const Player *p, float ox, float oy);
 /* Draws a player ship sprite with engine glow; width in pixels, height from the sprite. */
 void player_draw_ship(App *app, SDL_Texture *tex, SDL_Color engine, float x, float y, float bank,
                       float scale, Uint8 alpha);
@@ -174,14 +199,14 @@ void bullets_render(App *app, const Game *g, float ox, float oy);
 void powerup_maybe_drop(Game *g, float x, float y, bool big_enemy);
 void powerups_update(Game *g, float dt);
 void powerups_render(App *app, const Game *g, float ox, float oy);
-void player_render_shield(App *app, const Game *g, float ox, float oy);
+void player_render_shield(App *app, const Player *p, float ox, float oy);
 
 /* abilities.c */
-void ability_update(App *app, Game *g, float dt);
+void ability_update(App *app, Game *g, Player *p, float dt);
 float ability_enemy_time_scale(const Game *g);
-float ability_fire_rate(const Game *g);
-void ability_render(App *app, const Game *g, float ox, float oy);
-void ability_render_hud(App *app, const Game *g);
+float ability_fire_rate(const Player *p);
+void ability_render(App *app, const Game *g, const Player *p, float ox, float oy);
+void ability_render_hud(App *app, const Game *g, const Player *p);
 
 /* boss.c */
 void boss_start(Game *g);
@@ -193,7 +218,7 @@ bool boss_hit_test(const Game *g, float x, float y, float extra);
 bool boss_damage(Game *g, float amount, float x, float y);
 
 /* game.c */
-void game_damage_player(Game *g);
+void game_damage_player(Game *g, Player *p);
 void game_kill_enemy(Game *g, Enemy *e);
 void game_hit_boss(Game *g, float damage, float x, float y);
 

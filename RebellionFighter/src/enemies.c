@@ -22,6 +22,24 @@ static const EnemyInfo INFO[ENEMY_TYPE_COUNT] = {
     [ENEMY_GUNNER]      = {1.25f, 4, 300, 3, 14},
     [ENEMY_INTERCEPTOR] = {0.80f, 1, 200, 2, 22},
     [ENEMY_BOMBER]      = {1.60f, 9, 600, 4, 8},
+    /* Ground runs pick from these instead (min_wave 999 keeps them out of space). */
+    [ENEMY_SPEEDER]     = {0.72f, 2, 150, 999, 45},
+    [ENEMY_TURRET]      = {0.85f, 4, 250, 999, 25},
+    [ENEMY_OBSTACLE]    = {1.00f, 99999, 0, 999, 30},
+};
+
+static bool is_ground_type(EnemyType t)
+{
+    return t >= ENEMY_SPEEDER && t <= ENEMY_OBSTACLE;
+}
+
+/* Rocks take the colour of the planet: sand, ice, lava rock, crystal... */
+static const SDL_Color OBSTACLE_TINT[LOC_COUNT] = {
+    [LOC_DESERT] = {190, 150, 105, 255}, [LOC_OCEAN] = {110, 110, 120, 255},
+    [LOC_FOUNDRY] = {90, 65, 55, 255},   [LOC_ICE] = {215, 230, 250, 255},
+    [LOC_FOREST] = {235, 220, 195, 255}, [LOC_IMPERIAL] = {120, 122, 130, 255},
+    [LOC_JUNGLE] = {255, 255, 255, 255}, [LOC_CRYSTAL] = {150, 225, 255, 255},
+    [LOC_TOMB] = {140, 75, 65, 255},
 };
 
 int enemy_score(EnemyType type)
@@ -32,6 +50,15 @@ int enemy_score(EnemyType type)
 float enemy_radius(EnemyType type)
 {
     return 36.0f * INFO[type].scale;
+}
+
+static EnemyType pick_ground_type(void)
+{
+    int roll = rand() % 100;
+    if (roll < INFO[ENEMY_SPEEDER].weight)
+        return ENEMY_SPEEDER;
+    roll -= INFO[ENEMY_SPEEDER].weight;
+    return roll < INFO[ENEMY_TURRET].weight ? ENEMY_TURRET : ENEMY_OBSTACLE;
 }
 
 static EnemyType pick_type(int wave)
@@ -53,7 +80,13 @@ static EnemyType pick_type(int wave)
 
 void enemy_spawn(Game *g)
 {
-    enemy_spawn_type(g, pick_type(g->wave), -1);
+    if (game_is_ground_wave(g->wave)) {
+        enemy_spawn_type(g, pick_ground_type(), -1);
+        if (rand() % 3 == 0)
+            enemy_spawn_type(g, ENEMY_OBSTACLE, -1);   /* the ground is full of rocks */
+    } else {
+        enemy_spawn_type(g, pick_type(g->wave), -1);
+    }
 }
 
 /* x < 0 picks a random column. */
@@ -72,6 +105,8 @@ void enemy_spawn_type(Game *g, EnemyType type, float x)
     e->type = type;
     e->active = true;
     e->hp = INFO[type].hp + (g->wave >= 6 ? 1 : 0);
+    if (g->wave > 9 && type != ENEMY_OBSTACLE)
+        e->hp += (g->wave - 9) / 4;   /* survival: enemies keep getting tougher */
     e->x = e->base_x = frand(ENEMY_W, SCREEN_W - ENEMY_W);
     e->y = -ENEMY_H * INFO[type].scale;
     e->fire_timer = frand(0.4f, 1.4f);
@@ -105,6 +140,18 @@ void enemy_spawn_type(Game *g, EnemyType type, float x)
         e->x = frand(250, SCREEN_W - 250);
         e->fire_timer = 1.2f;
         break;
+    case ENEMY_SPEEDER:
+        e->vy = frand(200, 260) * speed;
+        e->base_x = frand(160, SCREEN_W - 160);
+        e->fire_timer = frand(0.3f, 0.9f);
+        break;
+    case ENEMY_TURRET:
+    case ENEMY_OBSTACLE:
+        e->vy = GROUND_SPEED;   /* fixed to the ground, which scrolls by */
+        e->y = -70;
+        e->fire_timer = frand(0.5f, 1.0f);
+        e->dir = rand() % 2;   /* obstacle: which rock shape / rotation */
+        break;
     default:
         break;
     }
@@ -134,14 +181,17 @@ static void fire(Game *g, Enemy *e, float vx, float vy, float size)
 
 static void fire_at_player(Game *g, Enemy *e, float speed, float spread_deg)
 {
-    float dx = g->player.x - e->x, dy = g->player.y - e->y;
+    const Player *p = game_nearest_player(g, e->x, e->y);
+    if (!p)
+        return;
+    float dx = p->x - e->x, dy = p->y - e->y;
     float a = SDL_atan2f(dy, dx) + frand(-spread_deg, spread_deg) * PI_F / 180.0f;
     fire(g, e, SDL_cosf(a) * speed, SDL_sinf(a) * speed, 1.15f);
 }
 
 void enemies_update(Game *g, float dt)
 {
-    bool can_shoot = g->player.alive;
+    bool can_shoot = game_any_alive(g);
     float shot_speed = 380 + 12 * (g->wave - 1);
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -155,9 +205,10 @@ void enemies_update(Game *g, float dt)
         bool shoot = can_shoot && on_screen && e->fire_timer <= 0;
 
         switch (e->type) {
-        case ENEMY_DIVER:
-            if (g->player.alive)
-                e->vx = approachf(e->vx, (g->player.x - e->x) * 0.6f, 1.5f, dt);
+        case ENEMY_DIVER: {
+            const Player *target = game_nearest_player(g, e->x, e->y);
+            if (target)
+                e->vx = approachf(e->vx, (target->x - e->x) * 0.6f, 1.5f, dt);
             e->x += e->vx * dt;
             e->y += e->vy * dt;
             if (can_shoot && !e->fired_once && e->y >= e->hold_y) {
@@ -166,6 +217,7 @@ void enemies_update(Game *g, float dt)
                 e->fired_once = true;
             }
             break;
+        }
 
         case ENEMY_WEAVER:
             e->y += e->vy * dt;
@@ -229,6 +281,32 @@ void enemies_update(Game *g, float dt)
             }
             break;
 
+        case ENEMY_SPEEDER:
+            e->y += e->vy * dt;
+            e->x = e->base_x + SDL_sinf(e->t * 1.7f) * 120.0f;
+            if (shoot) {
+                fire(g, e, 0, shot_speed + 120, 1.0f);
+                audio_play(SFX_LASER_ENEMY);
+                if (e->burst <= 0)
+                    e->burst = 2;
+                e->burst--;
+                e->fire_timer = e->burst > 0 ? 0.14f : frand(0.9f, 1.5f);
+            }
+            break;
+
+        case ENEMY_TURRET:
+            e->y += e->vy * dt;
+            if (shoot && e->y < SCREEN_H * 0.6f) {
+                fire_at_player(g, e, shot_speed + 40, 2);
+                audio_play(SFX_LASER_HEAVY);
+                e->fire_timer = frand(0.8f, 1.3f);
+            }
+            break;
+
+        case ENEMY_OBSTACLE:
+            e->y += e->vy * dt;
+            break;
+
         default:
             break;
         }
@@ -247,14 +325,28 @@ void enemies_render(App *app, const Game *g, float ox, float oy)
         if (!e->active)
             continue;
         const EnemyInfo *info = &INFO[e->type];
-        SDL_Texture *t = app->assets.ships[g->era->enemy_ship[e->type]];
-        SDL_Color tint = g->era->enemy_tint[e->type];
+        SDL_Texture *t;
+        SDL_Color tint = {255, 255, 255, 255};
+        LocationId loc = g->era->locations[g->location].bg;
+        if (e->type == ENEMY_SPEEDER) {
+            t = app->assets.ships[SHIP_SPEEDER_ENEMY];
+        } else if (e->type == ENEMY_TURRET) {
+            t = app->assets.ships[SHIP_TURRET];
+        } else if (e->type == ENEMY_OBSTACLE) {
+            t = app->assets.ships[loc == LOC_JUNGLE ? SHIP_TREE : SHIP_ROCK];
+            tint = OBSTACLE_TINT[loc];
+        } else {
+            t = app->assets.ships[g->era->enemy_ship[e->type]];
+            tint = g->era->enemy_tint[e->type];
+        }
         int tw, th;
         SDL_QueryTexture(t, NULL, NULL, &tw, &th);
 
         float roll = 0;
         if (e->type == ENEMY_WEAVER)
             roll = SDL_cosf(e->t * 2.2f);
+        else if (e->type == ENEMY_SPEEDER)
+            roll = SDL_cosf(e->t * 1.7f) * 0.6f;
         else if (e->type == ENEMY_DIVER)
             roll = clampf(e->vx / 200.0f, -1, 1);
         else if (e->type == ENEMY_INTERCEPTOR)
@@ -265,6 +357,27 @@ void enemies_render(App *app, const Game *g, float ox, float oy)
         double angle = roll * -8.0;
         if (e->type == ENEMY_INTERCEPTOR)
             angle = SDL_atan2(e->vy, e->vx) * 180.0 / PI_F - 90.0;
+        else if (e->type == ENEMY_OBSTACLE)
+            angle = e->dir ? 180.0 : 0.0;
+        else if (e->type == ENEMY_TURRET) {
+            /* The turret turns its barrels toward the nearest ship. */
+            const Player *p = game_nearest_player((Game *)g, e->x, e->y);
+            if (p)
+                angle = SDL_atan2(p->y - e->y, p->x - e->x) * 180.0 / PI_F - 90.0;
+        }
+        if (is_ground_type(e->type)) {
+            /* Soft shadow on the ground for depth. */
+            SDL_Texture *glow = app->assets.glow;
+            SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureColorMod(glow, 0, 0, 0);
+            SDL_SetTextureAlphaMod(glow, 110);
+            SDL_Rect sh = {(int)(e->x + ox - w * 0.55f + 10), (int)(e->y + oy - h * 0.5f + 14), (int)(w * 1.1f),
+                           (int)(h)};
+            SDL_RenderCopy(r, glow, NULL, &sh);
+            SDL_SetTextureColorMod(glow, 255, 255, 255);
+            SDL_SetTextureAlphaMod(glow, 255);
+            SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD);
+        }
 
         SDL_SetTextureColorMod(t, tint.r, tint.g, tint.b);
         SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);

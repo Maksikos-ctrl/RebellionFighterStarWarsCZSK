@@ -38,12 +38,14 @@ static void enter_location(App *app, Game *g, int index)
     audio_music(index % 2 ? g->era->music_b : g->era->music_a);
 }
 
-void game_reset(App *app, Game *g, const Era *era, const Pilot *pilot, int start_wave)
+void game_reset(App *app, Game *g, const Era *era, const Pilot *const *pilots, int count,
+                int start_wave)
 {
     *g = (Game){0};
     g->era = era;
-    g->pilot = pilot;
-    player_reset(&g->player, pilot);
+    g->player_count = count < 1 ? 1 : count > MAX_PLAYERS ? MAX_PLAYERS : count;
+    for (int i = 0; i < g->player_count; i++)
+        player_reset(&g->players[i], pilots[i], i, g->player_count);
     g->wave = start_wave > 1 ? start_wave : 1;
     /* For testing: RF_START_WAVE=5 starts at wave 5. */
     const char *start = SDL_getenv("RF_START_WAVE");
@@ -66,19 +68,47 @@ void game_add_shake(Game *g, float amount)
     g->shake = SDL_min(g->shake + amount, 28.0f);
 }
 
+Player *game_nearest_player(Game *g, float x, float y)
+{
+    Player *best = NULL;
+    float best_d = 1e12f;
+    for (int i = 0; i < g->player_count; i++) {
+        Player *p = &g->players[i];
+        float d = (p->x - x) * (p->x - x) + (p->y - y) * (p->y - y);
+        if (p->alive && d < best_d) {
+            best = p;
+            best_d = d;
+        }
+    }
+    return best;
+}
+
+bool game_any_alive(const Game *g)
+{
+    for (int i = 0; i < g->player_count; i++)
+        if (g->players[i].alive)
+            return true;
+    return false;
+}
+
 void game_apply_upgrades(Game *g)
 {
-    Player *p = &g->player;
-    p->speed = g->pilot->speed * (1.0f + 0.08f * g->upg[UPG_ENGINES]);
-    p->max_hp = g->pilot->hull + 2 * g->upg[UPG_HULL];
-    if (p->lives > p->max_hp)
-        p->lives = p->max_hp;
+    for (int i = 0; i < g->player_count; i++) {
+        Player *p = &g->players[i];
+        p->speed = p->pilot->speed * (1.0f + 0.08f * g->upg[UPG_ENGINES]);
+        p->max_hp = p->pilot->hull + 2 * g->upg[UPG_HULL];
+        if (p->lives > p->max_hp)
+            p->lives = p->max_hp;
+    }
 }
 
 static void recharge_shield(Game *g)
 {
-    if (g->player.shield_hits < g->upg[UPG_SHIELD])
-        g->player.shield_hits = g->upg[UPG_SHIELD];
+    for (int i = 0; i < g->player_count; i++) {
+        Player *p = &g->players[i];
+        if (p->shield_hits < g->upg[UPG_SHIELD])
+            p->shield_hits = g->upg[UPG_SHIELD];
+    }
 }
 
 static void advance_wave(Game *g);
@@ -91,10 +121,15 @@ void game_leave_shop(Game *g)
     advance_wave(g);
 }
 
+bool game_is_ground_wave(int wave)
+{
+    return (wave - 1) % WAVES_PER_LOCATION == 1;
+}
+
 bool game_finished(const Game *g)
 {
     /* Winning beats dying: if the last boss went down, the ending plays. */
-    return !g->player.alive && g->death_timer > 2.2f && !g->victory;
+    return !game_any_alive(g) && g->death_timer > 2.2f && !g->victory;
 }
 
 static bool hit(float ax, float ay, float bx, float by, float r)
@@ -103,11 +138,10 @@ static bool hit(float ax, float ay, float bx, float by, float r)
     return dx * dx + dy * dy < r * r;
 }
 
-void game_damage_player(Game *g)
+void game_damage_player(Game *g, Player *p)
 {
     if (g->victory)
         return;
-    Player *p = &g->player;
     if (!p->alive || p->invuln > 0)
         return;
     if (p->shield_hits > 0) {
@@ -117,6 +151,7 @@ void game_damage_player(Game *g)
         particles_sparks(p->x, p->y, 80, 200, 255);
         game_add_shake(g, 4);
         audio_play(SFX_SHIELD_HIT);
+        input_rumble(0.25f, 120);
         return;
     }
     p->lives--;
@@ -125,15 +160,19 @@ void game_damage_player(Game *g)
     particles_explosion(p->x, p->y, 0.5f);
     if (p->lives <= 0) {
         p->alive = false;
+        p->ability_time = 0;   /* wingmen and overdrive end with the pilot */
         g->death_timer = 0;
         particles_explosion(p->x, p->y, 1.6f);
         game_add_shake(g, 26);
         audio_play(SFX_EXPLOSION_BIG);
-        audio_play(VO_GAME_OVER);
+        /* In co-op the partner flies on; the fallen pilot returns at the next planet. */
+        audio_play(game_any_alive(g) ? VO_HIT : VO_GAME_OVER);
+        input_rumble(1.0f, 700);
     } else {
         p->invuln = 2.0f;
         audio_play(SFX_HURT);
         audio_play(VO_HIT);
+        input_rumble(0.6f, 250);
     }
 }
 
@@ -161,6 +200,7 @@ void game_hit_boss(Game *g, float damage, float x, float y)
         int planet = (g->wave - 1) / WAVES_PER_LOCATION + 1;
         g->score += 5000 * planet;
         g->credits += 300 * planet;
+        input_rumble(0.9f, 900);
         audio_play(VO_BOSS_DOWN);
     }
 }
@@ -215,8 +255,6 @@ static void win_campaign(Game *g)
 
 static void collisions(Game *g)
 {
-    Player *p = &g->player;
-
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g->bullets[i];
         if (!b->active)
@@ -225,7 +263,12 @@ static void collisions(Game *g)
             for (int j = 0; j < MAX_ENEMIES; j++) {
                 Enemy *e = &g->enemies[j];
                 float rad = enemy_radius(e->type);
-                if (e->active && hit(b->x, b->y, e->x, e->y, rad)) {
+                if (e->active && e->type == ENEMY_OBSTACLE && hit(b->x, b->y, e->x, e->y, rad * 0.8f)) {
+                    b->active = false;   /* rocks just eat lasers */
+                    particles_sparks(b->x, b->y, 200, 180, 150);
+                    break;
+                }
+                if (e->active && e->type != ENEMY_OBSTACLE && hit(b->x, b->y, e->x, e->y, rad)) {
                     b->active = false;
                     particles_sparks(b->x, b->y, 255, 120, 80);
                     e->flash = 0.08f;
@@ -243,24 +286,34 @@ static void collisions(Game *g)
                 audio_play(SFX_HIT);
                 game_hit_boss(g, b->damage, b->x, b->y);
             }
-        } else if (p->alive && hit(b->x, b->y, p->x, p->y, PLAYER_RADIUS)) {
-            b->active = false;
-            particles_sparks(b->x, b->y, g->era->enemy_laser.r, g->era->enemy_laser.g,
-                             g->era->enemy_laser.b);
-            game_damage_player(g);
+        } else {
+            for (int k = 0; k < g->player_count; k++) {
+                Player *p = &g->players[k];
+                if (p->alive && hit(b->x, b->y, p->x, p->y, PLAYER_RADIUS)) {
+                    b->active = false;
+                    particles_sparks(b->x, b->y, g->era->enemy_laser.r, g->era->enemy_laser.g,
+                                     g->era->enemy_laser.b);
+                    game_damage_player(g, p);
+                    break;
+                }
+            }
         }
     }
 
-    if (p->alive && p->invuln <= 0 && boss_hit_test(g, p->x, p->y, PLAYER_RADIUS * 0.5f))
-        game_damage_player(g);
+    for (int k = 0; k < g->player_count; k++) {
+        Player *p = &g->players[k];
+        if (p->alive && p->invuln <= 0 && boss_hit_test(g, p->x, p->y, PLAYER_RADIUS * 0.5f))
+            game_damage_player(g, p);
 
-    /* Ramming an enemy hurts both. */
-    for (int j = 0; j < MAX_ENEMIES; j++) {
-        Enemy *e = &g->enemies[j];
-        if (e->active && p->alive && p->invuln <= 0 &&
-            hit(e->x, e->y, p->x, p->y, PLAYER_RADIUS + enemy_radius(e->type) * 0.8f)) {
-            kill_enemy(g, e);
-            game_damage_player(g);
+        /* Ramming an enemy hurts both. */
+        for (int j = 0; j < MAX_ENEMIES; j++) {
+            Enemy *e = &g->enemies[j];
+            if (e->active && p->alive && p->invuln <= 0 &&
+                hit(e->x, e->y, p->x, p->y, PLAYER_RADIUS + enemy_radius(e->type) * 0.7f)) {
+                if (e->type != ENEMY_OBSTACLE)
+                    kill_enemy(g, e);
+                game_damage_player(g, p);
+            }
         }
     }
 }
@@ -278,6 +331,18 @@ static void update_jump(App *app, Game *g, float dt)
             g->bullets[i].active = false;
         enter_location(app, g, location_for_wave(g->wave));
         g->checkpoint = true;   /* autosave at every new planet */
+        /* A co-op pilot shot down on the last planet rejoins with half the hull. */
+        for (int i = 0; i < g->player_count; i++) {
+            Player *p = &g->players[i];
+            if (!p->alive) {
+                p->alive = true;
+                p->lives = SDL_max(2, p->max_hp / 2);
+                p->invuln = 3.0f;
+                p->x = SCREEN_W / 2.0f + (p->id ? 130.0f : -130.0f);
+                p->y = SCREEN_H - 110.0f;
+                p->vx = p->vy = 0;
+            }
+        }
         audio_play(VO_JUMP);
     }
     if (g->jump <= 0) {
@@ -302,14 +367,17 @@ void game_update(App *app, Game *g, float dt)
     if (g->jump > 0)
         update_jump(app, g, dt);
     starfield_update(dt, (1.0f + 0.1f * (g->wave - 1)) * jump_speed(g));
-    player_update(app, g, dt);
-    ability_update(app, g, dt);
+    for (int i = 0; i < g->player_count; i++) {
+        player_update(app, g, &g->players[i], dt);
+        ability_update(app, g, &g->players[i], dt);
+    }
     /* Force focus slows everything hostile, but not the pilot. */
     float edt = dt * ability_enemy_time_scale(g);
 
     g->spawn_timer -= edt;
     if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && !g->boss.active &&
-        g->player.alive && !g->victory && g->shop_timer <= 0) {
+        game_any_alive(g) && !g->victory && g->shop_timer <= 0 &&
+        (!game_is_ground_wave(g->wave) || g->ground > 0.9f)) {
         enemy_spawn(g);
         g->spawn_timer = spawn_interval(g->wave) * frand(0.7f, 1.3f);
     }
@@ -317,7 +385,9 @@ void game_update(App *app, Game *g, float dt)
     bool boss_was_active = g->boss.active;
     boss_update(g, edt);
     if (boss_was_active && !g->boss.active) {
-        if (g->wave >= LOCATIONS_PER_ERA * WAVES_PER_LOCATION)
+        if (g->survival)
+            advance_wave(g);   /* survival never ends: straight on to the next planet */
+        else if (g->wave >= LOCATIONS_PER_ERA * WAVES_PER_LOCATION)
             win_campaign(g);   /* the last capital ship: the war is won */
         else
             g->shop_timer = 2.5f;   /* capital ship destroyed: visit the hangar, then jump */
@@ -327,6 +397,11 @@ void game_update(App *app, Game *g, float dt)
         if (g->shop_timer <= 0)
             g->want_shop = true;
     }
+    /* Descend to the surface for a ground run and climb back after it. */
+    bool want_ground = game_is_ground_wave(g->wave) && g->jump <= 0 && !g->boss.active;
+    g->ground = approachf(g->ground, want_ground ? 1.0f : 0.0f, 1.6f, dt);
+    if (g->ground < 0.01f && !want_ground) g->ground = 0;
+    if (g->ground > 0) g->ground_scroll += GROUND_SPEED * dt * g->ground;
     if (g->victory) g->victory_time += dt;
     if (g->saved_toast > 0) g->saved_toast -= dt;
     enemies_update(g, edt);
@@ -335,10 +410,50 @@ void game_update(App *app, Game *g, float dt)
     collisions(g);
     particles_update(dt);
 
-    if (!g->player.alive) g->death_timer += dt;
+    if (!game_any_alive(g)) g->death_timer += dt;
     if (g->banner > 0) g->banner -= dt;
     if (g->hurt_flash > 0) g->hurt_flash -= dt;
     g->shake = approachf(g->shake, 0, 6.0f, dt);
+}
+
+/* The planet surface under a ground run: tiles scrolling down, zooming in while
+ * the squadron descends from orbit. */
+static void render_ground(App *app, const Game *g, float ox, float oy)
+{
+    if (g->ground <= 0)
+        return;
+    SDL_Renderer *r = app->renderer;
+    SDL_Texture *t = app->assets.ground[g->era->locations[g->location].bg];
+    float k = g->ground;
+    float zoom = 0.55f + 0.45f * k;
+    float w = SCREEN_W * zoom, h = SCREEN_H * zoom;
+    float x = (SCREEN_W - w) / 2 + ox;
+    float off = SDL_fmodf(g->ground_scroll * zoom, h);
+    SDL_SetTextureAlphaMod(t, (Uint8)(clampf(k * 1.4f, 0, 1) * 255));
+    SDL_SetTextureColorMod(t, 200, 200, 200);   /* a bit darker so lasers stand out */
+    for (float y = off - h; y < SCREEN_H; y += h) {
+        SDL_Rect dst = {(int)x, (int)(y + oy), (int)w + 1, (int)h + 1};
+        SDL_RenderCopy(r, t, NULL, &dst);
+    }
+    SDL_SetTextureAlphaMod(t, 255);
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+}
+
+/* Dark bands behind the HUD so the text stays readable over bright ground. */
+static void render_hud_backdrop(App *app, const Game *g)
+{
+    if (g->ground <= 0)
+        return;
+    SDL_Renderer *r = app->renderer;
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int i = 0; i < 24; i++) {
+        Uint8 a = (Uint8)(g->ground * 140 * (1.0f - i / 24.0f));
+        SDL_SetRenderDrawColor(r, 0, 0, 0, a);
+        SDL_Rect top = {0, i * 5, SCREEN_W, 5};
+        SDL_Rect bottom = {0, SCREEN_H - (i + 1) * 5, SCREEN_W, 5};
+        SDL_RenderFillRect(r, &top);
+        SDL_RenderFillRect(r, &bottom);
+    }
 }
 
 static void render_hud(App *app, const Game *g)
@@ -347,45 +462,64 @@ static void render_hud(App *app, const Game *g)
     SDL_Color white = {255, 255, 255, 255};
     SDL_Color gold = {255, 220, 90, 255};
     SDL_Color cyan = {80, 200, 255, 255};
-    char buf[64];
+    char buf[128];
 
     snprintf(buf, sizeof buf, "SCORE %07d", g->score);
     text_draw_glow(r, app->assets.font_medium, buf, 20, 14, white, cyan, ALIGN_LEFT);
     snprintf(buf, sizeof buf, "HI %07d", SDL_max(app->high_score, g->score));
     text_draw(r, app->assets.font_small, buf, 22, 52, (SDL_Color){180, 180, 200, 255}, ALIGN_LEFT);
-    snprintf(buf, sizeof buf, "CREDITS %d", g->credits);
-    text_draw(r, app->assets.font_small, buf, 22, 76, (SDL_Color){120, 255, 160, 255}, ALIGN_LEFT);
+    if (!g->survival) {   /* survival has no hangar to spend credits in */
+        snprintf(buf, sizeof buf, "CREDITS %d", g->credits);
+        text_draw(r, app->assets.font_small, buf, 22, 76, (SDL_Color){120, 255, 160, 255}, ALIGN_LEFT);
+    }
 
-    snprintf(buf, sizeof buf, "WAVE %d  -  %s", g->wave, g->era->locations[g->location].name);
+    snprintf(buf, sizeof buf, "%sWAVE %d  -  %s", g->survival ? "SURVIVAL  -  " : "", g->wave,
+             g->era->locations[g->location].name);
     text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 18, gold, ALIGN_CENTER);
 
-    int hearts = g->player.max_hp / 2;
-    for (int i = 0; i < hearts; i++) {
-        /* Hearts fill from the left; each one is worth two hits. */
-        int left = g->player.lives - 2 * i;
-        SDL_Rect dst = {SCREEN_W - 50 - (hearts - 1 - i) * 40, 16, 32, 32};
-        SDL_Texture *t = left == 1 ? app->assets.heart_half : app->assets.heart;
-        SDL_SetTextureAlphaMod(t, left > 0 ? 255 : 50);
-        SDL_RenderCopy(r, t, NULL, &dst);
-        SDL_SetTextureAlphaMod(t, 255);
-    }
-
-    /* Active power-ups under the hearts. */
-    int py = 56;
-    if (g->player.shield_hits > 0) {
-        snprintf(buf, sizeof buf, "SHIELD x%d", g->player.shield_hits);
-        text_draw(r, app->assets.font_small, buf, SCREEN_W - 20, py, (SDL_Color){80, 200, 255, 255},
-                  ALIGN_RIGHT);
-        py += 24;
-    }
-    if (g->player.double_time > 0) {
-        snprintf(buf, sizeof buf, "TRIPLE LASER %ds", (int)g->player.double_time + 1);
-        text_draw(r, app->assets.font_small, buf, SCREEN_W - 20, py, (SDL_Color){255, 140, 80, 255},
-                  ALIGN_RIGHT);
+    /* Hearts top right, one row per player, with active power-ups under them. */
+    int py = 16;
+    for (int k = 0; k < g->player_count; k++) {
+        const Player *pl = &g->players[k];
+        int hearts = pl->max_hp / 2;
+        if (g->player_count > 1)
+            text_draw(r, app->assets.font_small, k ? "P2" : "P1", SCREEN_W - 58 - hearts * 40, py + 4,
+                      k ? (SDL_Color){255, 170, 70, 255} : (SDL_Color){90, 200, 255, 255}, ALIGN_RIGHT);
+        for (int i = 0; i < hearts; i++) {
+            /* Hearts fill from the left; each one is worth two hits. */
+            int left = pl->lives - 2 * i;
+            if (!pl->alive)
+                left = 0;
+            SDL_Rect dst = {SCREEN_W - 50 - (hearts - 1 - i) * 40, py, 32, 32};
+            SDL_Texture *t = left == 1 ? app->assets.heart_half : app->assets.heart;
+            SDL_SetTextureAlphaMod(t, left > 0 ? 255 : 50);
+            SDL_RenderCopy(r, t, NULL, &dst);
+            SDL_SetTextureAlphaMod(t, 255);
+        }
+        py += 40;
+        if (pl->shield_hits > 0) {
+            snprintf(buf, sizeof buf, "SHIELD x%d", pl->shield_hits);
+            text_draw(r, app->assets.font_small, buf, SCREEN_W - 20, py,
+                      (SDL_Color){80, 200, 255, 255}, ALIGN_RIGHT);
+            py += 24;
+        }
+        if (pl->double_time > 0) {
+            snprintf(buf, sizeof buf, "TRIPLE LASER %ds", (int)pl->double_time + 1);
+            text_draw(r, app->assets.font_small, buf, SCREEN_W - 20, py,
+                      (SDL_Color){255, 140, 80, 255}, ALIGN_RIGHT);
+            py += 24;
+        }
+        if (!pl->alive && g->player_count > 1 && game_any_alive(g)) {
+            text_draw(r, app->assets.font_small, "DOWN - back at the next planet", SCREEN_W - 20, py,
+                      (SDL_Color){255, 110, 90, 255}, ALIGN_RIGHT);
+            py += 24;
+        }
+        py += 6;
     }
 
     boss_render_bar(app, g);
-    ability_render_hud(app, g);
+    for (int i = 0; i < g->player_count; i++)
+        ability_render_hud(app, g, &g->players[i]);
 
     if (g->saved_toast > 0) {
         Uint8 a = (Uint8)(clampf(g->saved_toast, 0, 1) * 255);
@@ -411,6 +545,17 @@ static void render_hud(App *app, const Game *g)
             snprintf(buf, sizeof buf, "WAVE %d", g->wave);
             text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, SCREEN_H / 2 + 30,
                       (SDL_Color){255, 220, 90, a}, ALIGN_CENTER);
+        } else if (game_is_ground_wave(g->wave)) {
+            text_draw_glow(r, app->assets.font_big, "GROUND RUN", SCREEN_W / 2, SCREEN_H / 2 - 110,
+                           (SDL_Color){255, 230, 120, a}, (SDL_Color){255, 140, 0, a}, ALIGN_CENTER);
+            snprintf(buf, sizeof buf, "Speeders down to the surface of %s",
+                     g->era->locations[g->location].name);
+            text_draw(r, app->assets.font_medium, buf, SCREEN_W / 2, SCREEN_H / 2 - 20,
+                      (SDL_Color){230, 230, 240, a}, ALIGN_CENTER);
+            snprintf(buf, sizeof buf, "WAVE %d  -  shoot the speeders and turrets, steer around the rocks",
+                     g->wave);
+            text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, SCREEN_H / 2 + 30,
+                      (SDL_Color){255, 220, 90, a}, ALIGN_CENTER);
         } else {
             snprintf(buf, sizeof buf, "WAVE %d", g->wave);
             text_draw_glow(r, app->assets.font_big, buf, SCREEN_W / 2, SCREEN_H / 2 - 60,
@@ -429,13 +574,17 @@ void game_render(App *app, Game *g)
     }
 
     starfield_render(app, ox, oy);
+    render_ground(app, g, ox, oy);
     boss_render(app, g, ox, oy);
     enemies_render(app, g, ox, oy);
     powerups_render(app, g, ox, oy);
     bullets_render(app, g, ox, oy);
-    player_render(app, g, ox, oy);
-    player_render_shield(app, g, ox, oy);
-    ability_render(app, g, ox, oy);
+    for (int i = 0; i < g->player_count; i++) {
+        const Player *p = &g->players[i];
+        player_render(app, g, p, ox, oy);
+        player_render_shield(app, p, ox, oy);
+        ability_render(app, g, p, ox, oy);
+    }
     particles_render(app, ox, oy);
 
     /* Hyperspace flash in the middle of a jump. */
@@ -456,5 +605,6 @@ void game_render(App *app, Game *g)
         SDL_RenderFillRect(r, NULL);
     }
 
+    render_hud_backdrop(app, g);
     render_hud(app, g);
 }
