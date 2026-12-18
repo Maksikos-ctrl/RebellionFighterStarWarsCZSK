@@ -58,6 +58,26 @@ In **co-op** player 1 flies with WASD, fires with Space and uses the ability wit
 
 Any controller SDL knows (Xbox, PlayStation, Switch Pro and most others) works, including plugging it in while the game runs. It rumbles when you take a hit and when a capital ship goes down. `make test` checks the gamepad mapping with a virtual controller.
 
+## Download
+
+Ready-to-play builds are on the [Releases page](https://github.com/Maksikos-ctrl/RebellionFighterStarWarsCZSK/releases): no compiler or SDL install needed.
+
+| System | File | How to start |
+|---|---|---|
+| Windows 10/11 | `RebellionFighter-Windows.zip` | Unzip and run `RebellionFighter.exe`. If SmartScreen warns, click *More info* → *Run anyway*. |
+| macOS 15+, Apple Silicon (M1 and later) | `RebellionFighter-macOS-AppleSilicon.zip` | Unzip and move *Rebellion Fighter* to Applications. The first time, right-click it → *Open* → *Open* (the app isn't notarized). |
+| macOS 15+, Intel | `RebellionFighter-macOS-Intel.zip` | Same as above. |
+| Linux | `RebellionFighter-Linux.tar.gz` | Install the SDL2 runtime (`sudo apt install libsdl2-2.0-0 libsdl2-image-2.0-0 libsdl2-ttf-2.0-0 libsdl2-mixer-2.0-0`), unpack and run `./rebellion-fighter`. |
+
+If macOS says the app "is damaged", run `xattr -cr "/Applications/Rebellion Fighter.app"` once in Terminal.
+
+The builds are made by GitHub Actions (`.github/workflows/build.yml`). Every push builds them (Actions tab → the run → *Artifacts*). To publish a release, push a version tag:
+
+```sh
+git tag v1.0
+git push origin v1.0
+```
+
 ## Building
 
 You need a C compiler and the development packages of **SDL2**, **SDL2_image**, **SDL2_ttf** and **SDL2_mixer**.
@@ -134,7 +154,8 @@ RebellionFighter/
 │   ├── bullets.c     lasers and homing missiles
 │   ├── particles.c   explosions, sparks, engine trails
 │   └── starfield.c   parallax background
-├── assets/           images, fonts, audio/ (generated sounds and music)
+├── assets/           images, fonts (sans.ttf is Liberation Sans, SIL OFL, see LICENSE-sans.txt), audio/
+├── packaging/        Info.plist for the macOS app bundle
 ├── tools/gen_audio.py  synthesizes every sound and music track
 ├── tools/gen_art.py    draws the new ships, planets, nebulae, pilot portraits and ground-run art
 ├── Makefile

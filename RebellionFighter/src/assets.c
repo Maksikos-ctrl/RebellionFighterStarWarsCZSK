@@ -110,7 +110,7 @@ bool assets_load(App *app)
     a->heart_half = load_texture(r, "sprites/heart_half.png");
     a->background = load_texture(r, "pikrepo.jpg");
     a->glow = make_glow(r);
-    a->font_small = load_font("arial.ttf", 18);
+    a->font_small = load_font("sans.ttf", 18);
     a->font_medium = load_font("bold.ttf", 30);
     a->font_big = load_font("bold.ttf", 72);
     a->font_crawl = load_font("bold.ttf", 48);
