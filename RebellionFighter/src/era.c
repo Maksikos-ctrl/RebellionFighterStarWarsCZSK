@@ -48,6 +48,19 @@ const Era ERAS[ERA_COUNT] = {
         .boss_aspect = 300.0f / 520.0f,
         .boss_gun_x = 0.4f,
         .vo_boss = VO_BOSS_REPUBLIC,
+        .victory_line = "THE DROID ARMADA IS BROKEN",
+        .hero_title = "HERO OF THE REPUBLIC",
+        .epilogue =
+            "EPILOGUE\n\n"
+            "The droid carrier burns over the foundry world, "
+            "and with it the last hope of the Separatist armada.\n\n"
+            "Across three worlds the Republic squadrons held the line. "
+            "The cloning halls of Kelmara are safe, the dunes of Tarrak are quiet, "
+            "and the foundries of Vorn will build no more war machines.\n\n"
+            "As the fleet returns home in triumph, "
+            "one pilot is called before the Senate to be honoured. "
+            "But in the shadows, a darker storm is already gathering...",
+        .ribbon = {{200, 40, 40, 255}, {240, 240, 240, 255}},
         .locations = {
             {"DESERT WORLD TARRAK", "The droid armada lands on the dunes", LOC_DESERT, 0.78f, 0.59f},
             {"OCEAN WORLD KELMARA", "Defend the cloning facilities", LOC_OCEAN, 0.22f, 0.56f},
@@ -91,6 +104,20 @@ const Era ERAS[ERA_COUNT] = {
         .boss_aspect = 520.0f / 380.0f,
         .boss_gun_x = 0.28f,
         .vo_boss = VO_BOSS_EMPIRE,
+        .victory_line = "THE BLOCKADE IS SHATTERED",
+        .hero_title = "HERO OF THE REBELLION",
+        .epilogue =
+            "EPILOGUE\n\n"
+            "The imperial dreadnought breaks apart over the staging moon, "
+            "and the blockade of the outer systems collapses.\n\n"
+            "Thanks to one daring pilot, "
+            "the rebel fleet slips into hyperspace and escapes the grip of the Empire. "
+            "Word of the victory spreads from world to world, "
+            "and everywhere people dare to hope again.\n\n"
+            "The war is far from over. "
+            "But tonight, at a hidden rebel base, a hero receives a medal, "
+            "and the Rebellion is stronger than ever...",
+        .ribbon = {{230, 170, 40, 255}, {40, 90, 200, 255}},
         .locations = {
             {"ICE PLANET HOSKA", "Cover the evacuation of the rebel base", LOC_ICE, 0.25f, 0.59f},
             {"GAS GIANT YAVREN", "Hide the fleet in the storm bands", LOC_FOREST, 0.72f, 0.52f},
@@ -134,6 +161,17 @@ const Era ERAS[ERA_COUNT] = {
         .boss_aspect = 360.0f / 460.0f,
         .boss_gun_x = 0.36f,
         .vo_boss = VO_BOSS_SITH,
+        .victory_line = "THE SITH ARE DRIVEN BACK",
+        .hero_title = "CHAMPION OF THE JEDI ORDER",
+        .epilogue =
+            "EPILOGUE\n\n"
+            "The Sith warship falls into the ancient tombs of Kordrath, "
+            "and the dark armada scatters across the stars.\n\n"
+            "The temple of Ossara stands, the crystal caves of Ilun are free, "
+            "and the Sith stronghold is sealed once more.\n\n"
+            "The Jedi Council gathers to honour the pilot who turned the tide. "
+            "For a thousand generations, the Republic will remember this day...",
+        .ribbon = {{40, 120, 220, 255}, {230, 200, 120, 255}},
         .locations = {
             {"TEMPLE WORLD OSSARA", "Protect the Jedi temple in the jungle", LOC_JUNGLE, 0.75f, 0.56f},
             {"CRYSTAL CAVES OF ILUN", "Guard the crystal mines from raiders", LOC_CRYSTAL, 0.25f, 0.56f},

@@ -147,6 +147,21 @@ void particles_sparks(float x, float y, Uint8 r, Uint8 g, Uint8 b)
     }
 }
 
+void particles_firework(float x, float y, SDL_Color c)
+{
+    for (int i = 0; i < 48; i++) {
+        Particle *p = spawn();
+        float a = frand(0, 2 * PI_F), s = frand(60, 300);
+        p->x = x; p->y = y;
+        p->vx = SDL_cosf(a) * s; p->vy = SDL_sinf(a) * s;
+        p->life = p->max_life = frand(0.7f, 1.4f);
+        p->size0 = frand(10, 16); p->size1 = 2;
+        p->drag = 1.6f;
+        p->r = c.r; p->g = c.g; p->b = c.b;
+        p->additive = true;
+    }
+}
+
 void particles_engine(float x, float y, float vx, float vy, SDL_Color c)
 {
     Particle *p = spawn();

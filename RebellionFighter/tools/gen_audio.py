@@ -5,9 +5,11 @@ Everything is synthesized from scratch (no samples), so the audio is original
 and free to ship. Needs numpy, scipy, ffmpeg (for OGG) and espeak-ng (voices).
 
     python3 tools/gen_audio.py          # writes into assets/audio/
+    python3 tools/gen_audio.py victory  # only the victory music and voice lines
 """
 import os
 import subprocess
+import sys
 import tempfile
 
 import numpy as np
@@ -294,6 +296,73 @@ def battle_theme(name, key_root, minor_chords, bpm, seed):
     finish(tr, name, loop=True)
 
 
+# ---------------------------------------------------------------- victory theme
+
+def victory_theme():
+    """Triumphant march in C major for the end of a campaign, 20 bars, loops."""
+    global rng
+    rng = np.random.default_rng(41)
+    bpm = 100
+    bars = 20
+    tr = Track(bpm, bars * 4)
+    B = lambda bar, beat=0: bar * 4 + beat
+
+    # Fanfare intro: repeated brass triplets on the tonic chord over a timpani roll.
+    for bar in range(2):
+        for i, n in enumerate(("C4", "E4", "G4", "C5", "G4", "E4")):
+            tr.add(B(bar, i * 2 / 3), brass(midi(n), tr.beats(0.6), 0.6 + 0.2 * bar), pan=-0.2 + 0.1 * i)
+        for i in range(16):
+            tr.add(B(bar, i * 0.25), timpani(midi("C2"), 0.4, 0.3 + 0.3 * (bar * 16 + i) / 32))
+
+    melody = [("G4", 1), ("C5", 1), ("E5", 1.5), ("D5", .5),
+              ("C5", 1), ("G5", 2), ("E5", 1),
+              ("F5", 1), ("E5", .5), ("D5", .5), ("C5", 1), ("A5", 1),
+              ("G5", 3), (None, 1),
+              ("A5", 1), ("G5", .5), ("F5", .5), ("E5", 1), ("C6", 1),
+              ("B5", 1.5), ("A5", .5), ("G5", 2),
+              ("F5", 1), ("A5", 1), ("G5", 1), ("D5", 1),
+              ("C5", 4)]
+    chords = [("C", ""), ("C", ""), ("F", ""), ("G", ""), ("F", ""), ("G", ""), ("D", "m"), ("C", "")]
+
+    def play_melody(start_bar, inst, octave, vel, pan):
+        beat = B(start_bar)
+        for note, d in melody:
+            if note:
+                tr.add(beat, inst(midi(note) + 12 * octave, tr.beats(d) * 0.95, vel), pan=pan)
+            beat += d
+
+    def play_chords(start_bar, vel):
+        for i, (root, q) in enumerate(chords):
+            r = midi(root + "3")
+            if r > midi("E3"):
+                r -= 12
+            for k, n in enumerate(chord_notes(r, q)):
+                tr.add(B(start_bar + i), strings(n + 12, tr.beats(4), vel), pan=-0.5 + k * 0.5)
+            tr.add(B(start_bar + i), timpani(r - 12, 0.9, 0.7))
+            tr.add(B(start_bar + i, 2), strings(r - 12, tr.beats(2), vel * 1.3))
+            for b in (0, 1, 2, 2.5, 3):
+                tr.add(B(start_bar + i, b), snare(0.5 if b == 0 else 0.3), pan=0.2)
+
+    tr.add(B(2), crash(0.9))
+    play_melody(2, brass, 0, 0.9, -0.1)
+    play_chords(2, 0.35)
+
+    tr.add(B(10), crash(0.9))
+    play_melody(10, brass, 0, 0.9, 0.1)
+    play_melody(10, brass, -1, 0.5, -0.3)
+    play_melody(10, strings, 1, 0.3, 0.4)
+    play_chords(10, 0.42)
+
+    # Cadence: a held tonic chord with a timpani roll, then back to the fanfare.
+    for k, n in enumerate(("C4", "E4", "G4", "C5")):
+        tr.add(B(18), brass(midi(n), tr.beats(7), 0.7), pan=-0.3 + 0.2 * k)
+        tr.add(B(18), strings(midi(n) + 12, tr.beats(8), 0.3), pan=0.3 - 0.2 * k)
+    for i in range(24):
+        tr.add(B(18, i * 0.25), timpani(midi("C2"), 0.4, 0.4 + 0.4 * i / 24))
+    tr.add(B(18), crash(1.0, 4.0))
+    finish(tr, "music_victory.ogg", loop=True)
+
+
 # ---------------------------------------------------------------- sound effects
 
 def sweep(f0, f1, dur, shape="exp"):
@@ -452,6 +521,13 @@ def make_voice(name, text, voice, pitch):
     save_ogg(radio(data), name + ".ogg", quality=2)
 
 
+VOICE_LINES_VICTORY = {
+    "vo_victory": ("All wings, the enemy fleet is in full retreat. You did it, pilot! The galaxy is free!",
+                   "en-us+m3", 45),
+    "vo_checkpoint": ("Sector secured. Progress logged with fleet command.", "en-us+f2", 55),
+}
+
+
 # --------------------------------------------------------------------- output
 
 def to_stereo(x):
@@ -477,8 +553,17 @@ def save_ogg(x, name, quality=4):
     print("wrote", name)
 
 
+def victory():
+    victory_theme()
+    for name, (text, voice, pitch) in VOICE_LINES_VICTORY.items():
+        make_voice(name, text, voice, pitch)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    if sys.argv[1:] == ["victory"]:
+        victory()
+        return
 
     save_wav(sfx_laser(2400, 380, 0.16, 0.3), "laser_player.wav", 0.6)
     save_wav(sfx_laser(1300, 180, 0.24, 0.8), "laser_enemy.wav", 0.5)
@@ -513,6 +598,7 @@ def main():
     battle_theme("music_battle_3.ogg", "C3", [(0, "m"), (-4, ""), (-2, ""), (-5, "")], 132, 31)
     for name, (text, voice, pitch) in VOICE_LINES_OLD_REPUBLIC.items():
         make_voice(name, text, voice, pitch)
+    victory()
 
 
 if __name__ == "__main__":

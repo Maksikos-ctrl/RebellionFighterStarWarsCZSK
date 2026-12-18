@@ -33,13 +33,12 @@ static const char *CRAWL_TEXT =
     "can bring the pilot home...";
 
 static SDL_Texture *crawl_tex;
-static int crawl_w, crawl_h;
+static int crawl_h;
 static float intro_t;
 
 /* The crawl plane: distance 0 is the bottom edge of the screen, CRAWL_DEPTH is the horizon. */
 #define CRAWL_DEPTH 10.0f
 #define CRAWL_PPU 520.0f   /* texture pixels per unit of distance */
-#define CRAWL_SPEED 0.38f  /* units per second */
 #define CRAWL_DELAY 3.5f   /* opening line shown before the crawl */
 
 void intro_enter(App *app)
@@ -47,17 +46,30 @@ void intro_enter(App *app)
     intro_t = 0;
     if (crawl_tex)
         return;
-    TTF_Font *f = app->assets.font_crawl;
+    crawl_tex = crawl_make(app, CRAWL_TEXT, &crawl_h);
+}
+
+SDL_Texture *crawl_make(App *app, const char *text, int *h)
+{
 #if SDL_TTF_VERSION_ATLEAST(2, 20, 0)
-    TTF_SetFontWrappedAlign(f, TTF_WRAPPED_ALIGN_CENTER);
+    TTF_SetFontWrappedAlign(app->assets.font_crawl, TTF_WRAPPED_ALIGN_CENTER);
 #endif
-    SDL_Surface *s = TTF_RenderUTF8_Blended_Wrapped(f, CRAWL_TEXT, (SDL_Color){255, 215, 60, 255}, 1000);
+    SDL_Surface *s = TTF_RenderUTF8_Blended_Wrapped(app->assets.font_crawl, text,
+                                                    (SDL_Color){255, 215, 60, 255}, 1000);
     if (!s)
-        return;
-    crawl_tex = SDL_CreateTextureFromSurface(app->renderer, s);
-    crawl_w = s->w;
-    crawl_h = s->h;
+        return NULL;
+    SDL_Texture *t = SDL_CreateTextureFromSurface(app->renderer, s);
+    *h = s->h;
     SDL_FreeSurface(s);
+    if (t)
+        SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    return t;
+}
+
+float crawl_duration(int h)
+{
+    /* The text is unreadably small long before it reaches the horizon. */
+    return (h / CRAWL_PPU + CRAWL_DEPTH * 0.6f) / CRAWL_SPEED;
 }
 
 void intro_free(void)
@@ -78,7 +90,7 @@ void intro_update(App *app, float dt)
 
 /* Perspective plane drawn as many thin strips with SDL_RenderGeometry:
  * each strip is narrower and higher on screen the further away it is. */
-static void render_crawl(SDL_Renderer *r, float travel)
+void crawl_render(SDL_Renderer *r, SDL_Texture *crawl_tex, int crawl_h, float travel)
 {
     const int strips = 120;
     const float horizon = 110.0f, bottom = SCREEN_H + 40.0f;
@@ -126,7 +138,7 @@ void intro_render(App *app)
                   ALIGN_CENTER);
     } else if (crawl_tex) {
         SDL_SetTextureScaleMode(crawl_tex, SDL_ScaleModeLinear);
-        render_crawl(r, (intro_t - CRAWL_DELAY) * CRAWL_SPEED);
+        crawl_render(r, crawl_tex, crawl_h, (intro_t - CRAWL_DELAY) * CRAWL_SPEED);
     }
     text_draw(r, app->assets.font_small, "Press any key to skip", SCREEN_W - 20, SCREEN_H - 34,
               (SDL_Color){150, 150, 170, 180}, ALIGN_RIGHT);
@@ -136,6 +148,19 @@ void intro_render(App *app)
 
 static int menu_sel;
 static float menu_t;
+
+typedef enum { ITEM_CONTINUE, ITEM_NEW, ITEM_QUIT } MenuItem;
+
+/* "CONTINUE" only shows up when there is a checkpoint. */
+static int menu_items(const App *app, MenuItem *out)
+{
+    int n = 0;
+    if (app->save.has_checkpoint)
+        out[n++] = ITEM_CONTINUE;
+    out[n++] = ITEM_NEW;
+    out[n++] = ITEM_QUIT;
+    return n;
+}
 
 void menu_enter(App *app)
 {
@@ -158,16 +183,36 @@ void menu_update(App *app, float dt)
     particles_engine(sx + 11, sy + 40, 0, 0, engine);
     particles_update(dt);
 
-    if (input_pressed(in, SDL_SCANCODE_UP, SDL_SCANCODE_W) ||
-        input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S)) {
-        menu_sel ^= 1;
+    MenuItem items[3];
+    int n = menu_items(app, items);
+    if (menu_sel >= n)
+        menu_sel = 0;
+    if (input_pressed(in, SDL_SCANCODE_UP, SDL_SCANCODE_W)) {
+        menu_sel = (menu_sel + n - 1) % n;
+        audio_play(SFX_MENU_MOVE);
+    }
+    if (input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S)) {
+        menu_sel = (menu_sel + 1) % n;
         audio_play(SFX_MENU_MOVE);
     }
     if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
         audio_play(SFX_MENU_SELECT);
-        if (menu_sel == 0)
+        switch (items[menu_sel]) {
+        case ITEM_CONTINUE:
             audio_play(SFX_WHOOSH);
-        app_set_state(app, menu_sel == 0 ? STATE_ERA_SELECT : STATE_QUIT);
+            app->era = app->save.era;
+            app->pilot = app->save.pilot;
+            app->resume = true;
+            app_set_state(app, STATE_PLAY);
+            break;
+        case ITEM_NEW:
+            audio_play(SFX_WHOOSH);
+            app_set_state(app, STATE_ERA_SELECT);
+            break;
+        case ITEM_QUIT:
+            app_set_state(app, STATE_QUIT);
+            break;
+        }
     }
     else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN))
         app_set_state(app, STATE_QUIT);
@@ -185,22 +230,36 @@ void menu_render(App *app)
     text_draw(r, app->assets.font_small, "a space shooter in C + SDL2", SCREEN_W / 2, 200, GREY,
               ALIGN_CENTER);
 
-    const char *items[2] = {"START MISSION", "QUIT"};
-    for (int i = 0; i < 2; i++) {
-        int y = 290 + i * 60;
+    static const char *NAMES[] = {"CONTINUE", "NEW CAMPAIGN", "QUIT"};
+    MenuItem ids[3];
+    int n = menu_items(app, ids);
+    for (int i = 0; i < n; i++) {
+        const char *item = NAMES[ids[i]];
+        int y = 270 + i * 56;
         if (i == menu_sel) {
             char buf[64];
-            snprintf(buf, sizeof buf, "> %s <", items[i]);
+            snprintf(buf, sizeof buf, "> %s <", item);
             text_draw_glow(r, app->assets.font_medium, buf, SCREEN_W / 2, y, WHITE,
                            (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
         } else {
-            text_draw(r, app->assets.font_medium, items[i], SCREEN_W / 2, y, GREY, ALIGN_CENTER);
+            text_draw(r, app->assets.font_medium, item, SCREEN_W / 2, y, GREY, ALIGN_CENTER);
         }
     }
 
+    int y = 270 + n * 56 + 4;
+    if (app->save.has_checkpoint) {
+        /* What CONTINUE will load. */
+        const SaveData *s = &app->save;
+        const Era *e = &ERAS[s->era];
+        char cp[160];
+        snprintf(cp, sizeof cp, "Saved: %s  -  %s  -  %s, wave %d", e->title, e->pilots[s->pilot].name,
+                 e->locations[((s->wave - 1) / WAVES_PER_LOCATION) % LOCATIONS_PER_ERA].name, s->wave);
+        text_draw(r, app->assets.font_small, cp, SCREEN_W / 2, y, GREY, ALIGN_CENTER);
+        y += 32;
+    }
     char hs[64];
     snprintf(hs, sizeof hs, "HIGH SCORE  %07d", app->high_score);
-    text_draw(r, app->assets.font_small, hs, SCREEN_W / 2, 430, GOLD, ALIGN_CENTER);
+    text_draw(r, app->assets.font_small, hs, SCREEN_W / 2, y, GOLD, ALIGN_CENTER);
 
     player_draw_ship(app, app->assets.ships[ERAS[app->era].player_ship], ERAS[app->era].engine,
                      SCREEN_W / 2.0f, SCREEN_H - 150 + SDL_sinf(menu_t * 2) * 8,
@@ -315,6 +374,9 @@ static void draw_era_card(App *app, int index, int x, bool selected)
     SDL_SetTextureAlphaMod(e1, 255);
     SDL_SetTextureAlphaMod(e2, 255);
 
+    if (app->save.won & (1u << index))
+        text_draw_glow(r, app->assets.font_small, "CAMPAIGN WON", cx, y + 300, gold,
+                       (SDL_Color){255, 140, 0, gold.a}, ALIGN_CENTER);
     text_draw(r, app->assets.font_small, era->blurb, cx, y + 340, text, ALIGN_CENTER);
     for (int i = 0; i < LOCATIONS_PER_ERA; i++) {
         char buf[96];
@@ -522,9 +584,11 @@ void gameover_update(App *app, Game *g, float dt)
     game_update(app, g, dt); /* the world keeps moving behind the overlay */
     if (over_t < 0.8f)
         return;
-    if (input_pressed(&app->input, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE))
+    if (input_pressed(&app->input, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
+        /* Retry from the start of the planet where the pilot fell. */
+        app->resume = app->save.has_checkpoint;
         app_set_state(app, STATE_PLAY);
-    else if (input_pressed(&app->input, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN))
+    } else if (input_pressed(&app->input, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN))
         app_set_state(app, STATE_MENU);
 }
 
@@ -545,7 +609,12 @@ void gameover_render(App *app, Game *g)
     if (new_record && ((int)(over_t * 3) & 1) == 0)
         text_draw_glow(r, app->assets.font_medium, "NEW HIGH SCORE!", SCREEN_W / 2, 390, GOLD,
                        ORANGE_GLOW, ALIGN_CENTER);
-    if (over_t > 0.8f)
-        text_draw(r, app->assets.font_small, "Enter - fly again        Esc - main menu",
-                  SCREEN_W / 2, 470, WHITE, ALIGN_CENTER);
+    if (over_t > 0.8f) {
+        if (app->save.has_checkpoint)
+            snprintf(buf, sizeof buf, "Enter - retry from %s        Esc - main menu",
+                     g->era->locations[g->location].name);
+        else
+            snprintf(buf, sizeof buf, "Enter - fly again        Esc - main menu");
+        text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 470, WHITE, ALIGN_CENTER);
+    }
 }
