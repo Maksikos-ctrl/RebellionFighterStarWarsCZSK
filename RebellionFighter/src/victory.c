@@ -212,7 +212,7 @@ void victory_update(App *app, float dt)
     particles_update(dt);
 
     if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE) ||
-        input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN)) {
+        input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE)) {
         if (V.medal_t > 1.0f)
             app_set_state(app, STATE_MENU);
         else

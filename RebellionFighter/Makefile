@@ -56,7 +56,14 @@ debug: CFLAGS += -g -O0 -fsanitize=address,undefined
 debug: LDFLAGS += -fsanitize=address,undefined
 debug: clean $(TARGET)
 
+# Checks that don't need a window, e.g. the gamepad mapping.
+test: build/test_gamepad
+	SDL_VIDEODRIVER=dummy ./build/test_gamepad
+
+build/test_gamepad: tests/test_gamepad.c build/input.o | build
+	$(CC) $(CFLAGS) -Isrc -o $@ $^ $(LDFLAGS) $(LDLIBS)
+
 clean:
 	rm -rf build $(TARGET)
 
-.PHONY: all run debug clean
+.PHONY: all run debug clean test

@@ -224,6 +224,9 @@ static bool init(App *app)
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return false;
     }
+    /* Gamepads are optional: keep going if the subsystem is missing. */
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0)
+        fprintf(stderr, "No gamepad support: %s\n", SDL_GetError());
     if (!(IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG) & IMG_INIT_PNG)) {
         fprintf(stderr, "IMG_Init: %s\n", IMG_GetError());
         return false;
@@ -264,6 +267,7 @@ static bool init(App *app)
 static void shutdown_app(App *app)
 {
     audio_quit();
+    input_shutdown();
     intro_free();
     victory_free();
     assets_free(&app->assets);
@@ -310,6 +314,7 @@ int main(int argc, char *argv[])
         SDL_Event e;
         while (SDL_PollEvent(&e))
             input_handle_event(&app.input, &e);
+        input_poll_gamepad(&app.input);
         if (app.input.quit)
             break;
 

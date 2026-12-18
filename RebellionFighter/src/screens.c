@@ -265,9 +265,14 @@ void menu_render(App *app)
                      SCREEN_W / 2.0f, SCREEN_H - 150 + SDL_sinf(menu_t * 2) * 8,
                      SDL_sinf(menu_t * 0.9f) * 0.5f, 1.0f, 255);
 
-    text_draw(r, app->assets.font_small,
-              "Arrows/WASD - fly    Space - fire    Shift - ability    Esc - pause    M - sound    F11 - fullscreen",
-              SCREEN_W / 2, SCREEN_H - 40, GREY, ALIGN_CENTER);
+    if (input_has_gamepad())
+        text_draw(r, app->assets.font_small,
+                  "Gamepad:  stick/d-pad - fly    A/RT - fire    X/Y/LB/RB - ability    B - back    Start - pause",
+                  SCREEN_W / 2, SCREEN_H - 40, GREY, ALIGN_CENTER);
+    else
+        text_draw(r, app->assets.font_small,
+                  "Arrows/WASD - fly    Space - fire    Shift - ability    Esc - pause    M - sound    F11 - fullscreen",
+                  SCREEN_W / 2, SCREEN_H - 40, GREY, ALIGN_CENTER);
 }
 
 /* ------------------------------------------------------------- era select */
@@ -297,7 +302,7 @@ void era_select_update(App *app, float dt)
     if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
         audio_play(SFX_MENU_SELECT);
         app_set_state(app, STATE_PILOT_SELECT);
-    } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN)) {
+    } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE)) {
         app_set_state(app, STATE_MENU);
     }
 }
@@ -427,7 +432,7 @@ void pilot_select_update(App *app, float dt)
         audio_play(SFX_MENU_SELECT);
         audio_play(SFX_WHOOSH);
         app_set_state(app, STATE_PLAY);
-    } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN)) {
+    } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE)) {
         app_set_state(app, STATE_ERA_SELECT);
     }
 }
@@ -588,7 +593,7 @@ void gameover_update(App *app, Game *g, float dt)
         /* Retry from the start of the planet where the pilot fell. */
         app->resume = app->save.has_checkpoint;
         app_set_state(app, STATE_PLAY);
-    } else if (input_pressed(&app->input, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN))
+    } else if (input_pressed(&app->input, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE))
         app_set_state(app, STATE_MENU);
 }
 

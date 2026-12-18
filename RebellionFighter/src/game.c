@@ -117,6 +117,7 @@ void game_damage_player(Game *g)
         particles_sparks(p->x, p->y, 80, 200, 255);
         game_add_shake(g, 4);
         audio_play(SFX_SHIELD_HIT);
+        input_rumble(0.25f, 120);
         return;
     }
     p->lives--;
@@ -130,10 +131,12 @@ void game_damage_player(Game *g)
         game_add_shake(g, 26);
         audio_play(SFX_EXPLOSION_BIG);
         audio_play(VO_GAME_OVER);
+        input_rumble(1.0f, 700);
     } else {
         p->invuln = 2.0f;
         audio_play(SFX_HURT);
         audio_play(VO_HIT);
+        input_rumble(0.6f, 250);
     }
 }
 
@@ -161,6 +164,7 @@ void game_hit_boss(Game *g, float damage, float x, float y)
         int planet = (g->wave - 1) / WAVES_PER_LOCATION + 1;
         g->score += 5000 * planet;
         g->credits += 300 * planet;
+        input_rumble(0.9f, 900);
         audio_play(VO_BOSS_DOWN);
     }
 }

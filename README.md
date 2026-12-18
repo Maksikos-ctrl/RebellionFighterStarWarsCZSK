@@ -37,16 +37,19 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| Arrows / WASD | Fly |
-| Space (or J) | Fire |
-| Shift (or K / E) | Pilot's special ability |
-| Esc / P | Pause |
-| Enter | Select in menus |
-| M | Sound on/off |
-| F1 | Show FPS |
-| F11 | Fullscreen |
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Fly | Arrows / WASD | Left stick / D-pad |
+| Fire | Space (or J) | A / right trigger |
+| Pilot's special ability | Shift (or K / E) | X / Y / LB / RB |
+| Select in menus | Enter | A |
+| Back in menus | Esc | B |
+| Pause | Esc / P | Start |
+| Sound on/off | M | |
+| Show FPS | F1 | |
+| Fullscreen | F11 | |
+
+Any controller SDL knows (Xbox, PlayStation, Switch Pro and most others) works, including plugging it in while the game runs. It rumbles when you take a hit and when a capital ship goes down. `make test` checks the gamepad mapping with a virtual controller.
 
 ## Building
 
@@ -133,7 +136,6 @@ RebellionFighter/
 ## Roadmap
 
 - Sprite-sheet animations for explosions and ships
-- Gamepad support
 
 ## Testing shortcuts
 

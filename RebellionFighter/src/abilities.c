@@ -59,6 +59,7 @@ static void force_push(Game *g)
     g->shock_x = p->x;
     g->shock_y = p->y;
     game_add_shake(g, 14);
+    input_rumble(0.5f, 250);
 }
 
 static void activate(Game *g)
@@ -202,7 +203,7 @@ void ability_render_hud(App *app, const Game *g)
     bool ready = g->ability_cd <= 0;
     SDL_Color col = ready ? (SDL_Color){120, 220, 255, 255} : (SDL_Color){150, 150, 170, 255};
     char buf[64];
-    snprintf(buf, sizeof buf, "%s  [SHIFT]", info->name);
+    snprintf(buf, sizeof buf, "%s  [%s]", info->name, input_has_gamepad() ? "X" : "SHIFT");
     text_draw(r, app->assets.font_small, buf, x, y, col, ALIGN_LEFT);
 
     float full_cd = info->cooldown * (1.0f - 0.15f * g->upg[UPG_ABILITY]);

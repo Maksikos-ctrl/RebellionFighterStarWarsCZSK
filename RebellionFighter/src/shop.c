@@ -100,7 +100,7 @@ void shop_update(App *app, Game *g, float dt)
     }
     if (shop_t < 0.4f)
         return;   /* don't buy by accident with a key still held from the fight */
-    bool launch = input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_UNKNOWN);
+    bool launch = input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE);
     if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
         if (sel == ROW_LAUNCH)
             launch = true;
