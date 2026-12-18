@@ -5,9 +5,11 @@ All art is generated from code (Pillow + numpy), so it is original and free
 to ship. Ships are drawn at 4x size and scaled down for smooth edges.
 
     python3 tools/gen_art.py            # writes into assets/sprites and assets/locations
+    python3 tools/gen_art.py ground     # only the ground-run art
 """
 import math
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -551,9 +553,170 @@ def nebula(name, colors, seed, density=0.55):
     print("wrote", name)
 
 
+# ---------------------------------------------------------- ground runs
+
+def tileable_fbm(h, w, octaves, seed):
+    """fbm noise that wraps vertically, so the ground can scroll forever."""
+    n = fbm(h * 2, w, octaves, seed)
+    a = np.linspace(0, 1, h)[:, None]
+    return n[h:] * (1 - a) + n[:h] * a
+
+
+def ridged(n):
+    return 1 - np.abs(n * 2 - 1)
+
+
+def shade_height(h, strength):
+    """Fake lighting from the slope of a height field (light from the top left)."""
+    dy = np.roll(h, 1, axis=0) - h
+    dx = np.roll(h, 1, axis=1) - h
+    return np.clip(1 + (dx + dy) * strength, 0.4, 1.6)
+
+
+def ground(name, kind, seed):
+    """A 1280x720 surface seen from above, seamless top to bottom."""
+    W, H = 1280, 720
+    n = tileable_fbm(H, W, 7, seed)
+    n2 = tileable_fbm(H, W, 5, seed + 5)
+    y, x = np.mgrid[0:H, 0:W]
+    if kind == "desert":
+        dunes = 0.5 + 0.5 * np.sin(x / 70.0 + n * 9 + np.sin(y / 120.0 * np.pi * 2 / 6) * 2)
+        h = dunes * 0.6 + n * 0.4
+        col = palette(h, [(0, (150, 95, 50)), (0.5, (210, 160, 100)), (1, (240, 205, 150))])
+        col *= shade_height(h, 18)[..., None]
+        rocks = np.clip((n2 - 0.68) * 8, 0, 1)
+        col = col * (1 - rocks[..., None]) + np.array((95, 70, 50)) * rocks[..., None]
+    elif kind == "ocean":
+        waves = 0.5 + 0.5 * np.sin(y / 9.0 * (2 * np.pi / (2 * np.pi)) * 0 + x / 23.0 + n * 14)
+        h = n * 0.7 + waves * 0.3
+        col = palette(h, [(0, (10, 40, 90)), (0.5, (20, 80, 140)), (1, (60, 140, 190))])
+        foam = np.clip((ridged(n2) - 0.9) * 10, 0, 1)
+        col = col * (1 - foam[..., None]) + 235 * foam[..., None]
+    elif kind == "lava":
+        cracks = np.clip((ridged(n) - 0.88) * 9, 0, 1)
+        h = n2
+        col = palette(h, [(0, (25, 15, 15)), (0.6, (60, 35, 28)), (1, (95, 60, 45))])
+        col *= shade_height(h, 14)[..., None]
+        col = col * (1 - cracks[..., None]) + np.array((255, 140, 30)) * cracks[..., None]
+    elif kind == "ice":
+        h = n
+        col = palette(h, [(0, (150, 180, 215)), (0.55, (220, 235, 250)), (1, (250, 252, 255))])
+        col *= shade_height(h, 16)[..., None]
+        crev = np.clip((ridged(n2) - 0.93) * 12, 0, 1)
+        col = col * (1 - crev[..., None]) + np.array((60, 90, 140)) * crev[..., None]
+    elif kind == "clouds":
+        h = n * 0.6 + n2 * 0.4
+        col = palette(h, [(0, (120, 80, 50)), (0.45, (200, 150, 100)), (0.7, (240, 215, 170)),
+                          (1, (255, 245, 225))])
+        col *= shade_height(h, 10)[..., None]
+    elif kind == "metal":
+        h = n * 0.3
+        col = palette(n, [(0, (70, 72, 78)), (1, (130, 132, 140))])
+        panel = ((x % 160) < 3) | ((y % 120) < 3)
+        col[panel] *= 0.45
+        trench = (np.abs((x % 640) - 320) < 50)
+        col[trench] *= 0.55
+        lights = ((x % 160) == 80) & ((y % 120) < 6)
+        col[lights] = (255, 200, 120)
+        col *= shade_height(n2, 6)[..., None]
+    elif kind == "jungle":
+        h = n
+        blobs = np.clip((n2 - 0.35) * 3, 0, 1)
+        col = palette(h, [(0, (15, 45, 20)), (0.5, (35, 95, 40)), (1, (80, 150, 60))])
+        col *= (0.6 + 0.5 * blobs)[..., None]
+        col *= shade_height(n2, 20)[..., None]
+        river = np.clip(1 - np.abs(x - 640 - 220 * np.sin(y / H * 2 * np.pi) - n * 120) / 26, 0, 1)
+        col = col * (1 - river[..., None]) + np.array((40, 90, 120)) * river[..., None]
+    elif kind == "crystal":
+        h = n
+        col = palette(h, [(0, (40, 25, 70)), (0.6, (80, 55, 130)), (1, (130, 100, 190))])
+        col *= shade_height(h, 14)[..., None]
+        shards = np.clip((ridged(n2) - 0.9) * 10, 0, 1)
+        col = col * (1 - shards[..., None]) + np.array((140, 240, 255)) * shards[..., None]
+    else:  # tomb
+        h = n
+        col = palette(h, [(0, (30, 10, 12)), (0.6, (75, 30, 28)), (1, (120, 55, 45))])
+        col *= shade_height(h, 16)[..., None]
+        ruins = (((x // 40) % 9 == 0) | ((y // 40) % 7 == 0)) & (n2 > 0.55)
+        col[ruins] = col[ruins] * 0.5 + np.array((150, 130, 110)) * 0.5
+    img = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8), "RGB")
+    img.save(os.path.join(LOCS, name), quality=85)
+    print("wrote", name)
+
+
+def speeder(name, body, accent, flip=False):
+    """Speeder bike seen from above: long body, front steering vanes, rider."""
+    c = Canvas(64, 128)
+    # Steering vanes in front.
+    c.mirror_poly([(14, 8), (24, 8), (26, 40), (16, 40)], shade(body, 0.8), (30, 30, 35))
+    c.mirror_line([(22, 38), (30, 56)], (60, 60, 66), 2)
+    # Body.
+    c.poly([(32, 30), (40, 50), (42, 104), (36, 124), (28, 124), (22, 104), (24, 50)], body, (30, 30, 35))
+    c.poly([(26, 70), (38, 70), (38, 78), (26, 78)], accent)
+    # Rider.
+    c.ellipse(32, 86, 9, 11, shade(accent, 0.7), (25, 25, 30))
+    c.ellipse(32, 80, 5, 5, (235, 235, 230) if not flip else (40, 40, 45))
+    c.glow(32, 124, 7, (255, 150, 60, 255))
+    c.save(name, flip=flip)
+
+
+def turret():
+    c = Canvas(96, 96)
+    c.ellipse(48, 48, 44, 44, (80, 80, 88), (30, 30, 35), 2)
+    c.ellipse(48, 48, 30, 30, (110, 110, 118), (40, 40, 45), 2)
+    for k in range(8):
+        a = k * math.pi / 4
+        c.ellipse(48 + math.cos(a) * 38, 48 + math.sin(a) * 38, 3, 3, (50, 50, 56))
+    # Barrels point down (toward the player).
+    c.poly([(40, 50), (46, 50), (46, 94), (40, 94)], (60, 60, 66), (25, 25, 30))
+    c.poly([(50, 50), (56, 50), (56, 94), (50, 94)], (60, 60, 66), (25, 25, 30))
+    c.ellipse(48, 48, 12, 12, (200, 60, 50), (60, 20, 20), 2)
+    c.save("turret.png")
+
+
+def rock():
+    c = Canvas(112, 96)
+    pts = []
+    for k in range(11):
+        a = k * 2 * math.pi / 11
+        r = 1 + 0.18 * math.sin(k * 2.7) + 0.1 * math.cos(k * 5.1)
+        pts.append((56 + math.cos(a) * 50 * r, 48 + math.sin(a) * 40 * r))
+    c.poly(pts, (150, 150, 150), (60, 60, 60), 2)
+    inner = [(56 + (x - 56) * 0.6 - 8, 48 + (y - 48) * 0.6 - 7) for x, y in pts]
+    c.poly(inner, (200, 200, 200))
+    c.save("rock.png")
+
+
+def tree():
+    c = Canvas(128, 128)
+    for k, (dx, dy, r) in enumerate([(0, 0, 40), (-28, 14, 28), (26, 16, 30), (-12, -26, 26), (22, -20, 24)]):
+        c.ellipse(64 + dx + 4, 64 + dy + 6, r, r, (10, 30, 12, 160))
+    for k, (dx, dy, r) in enumerate([(0, 0, 40), (-28, 14, 28), (26, 16, 30), (-12, -26, 26), (22, -20, 24)]):
+        c.ellipse(64 + dx, 64 + dy, r, r, (40 + k * 8, 110 + k * 10, 45), (20, 60, 25), 2)
+        c.ellipse(64 + dx - r * 0.3, 64 + dy - r * 0.3, r * 0.45, r * 0.45, (90, 170, 80))
+    c.save("tree.png")
+
+
+def ground_art():
+    speeder("speeder.png", (225, 225, 215), (200, 80, 40))
+    speeder("speeder_enemy.png", (70, 72, 80), (40, 40, 45), flip=True)
+    turret()
+    rock()
+    tree()
+    for name, kind, seed in [("ground_desert.jpg", "desert", 41), ("ground_ocean.jpg", "ocean", 42),
+                             ("ground_lava.jpg", "lava", 43), ("ground_ice.jpg", "ice", 44),
+                             ("ground_clouds.jpg", "clouds", 45), ("ground_metal.jpg", "metal", 46),
+                             ("ground_jungle.jpg", "jungle", 47), ("ground_crystal.jpg", "crystal", 48),
+                             ("ground_tomb.jpg", "tomb", 49)]:
+        ground(name, kind, seed)
+
+
 def main():
     os.makedirs(SPRITES, exist_ok=True)
     os.makedirs(LOCS, exist_ok=True)
+    if sys.argv[1:] == ["ground"]:
+        ground_art()
+        return
 
     republic_fighter()
     droid_fighter()
@@ -605,6 +768,8 @@ def main():
     nebula("neb_tomb.jpg", [(130, 20, 30), (60, 20, 50)], 9)
     planet("planet_tomb.png", 620, [(0, (40, 10, 12)), (0.5, (110, 30, 25)), (0.62, (160, 60, 40)),
                                     (0.75, (70, 20, 20)), (1, (30, 8, 10))], 30, atmo=(255, 60, 60), bands=0.2)
+
+    ground_art()
 
 
 if __name__ == "__main__":

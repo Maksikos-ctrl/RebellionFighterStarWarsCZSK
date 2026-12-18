@@ -121,6 +121,11 @@ void game_leave_shop(Game *g)
     advance_wave(g);
 }
 
+bool game_is_ground_wave(int wave)
+{
+    return (wave - 1) % WAVES_PER_LOCATION == 1;
+}
+
 bool game_finished(const Game *g)
 {
     /* Winning beats dying: if the last boss went down, the ending plays. */
@@ -258,7 +263,12 @@ static void collisions(Game *g)
             for (int j = 0; j < MAX_ENEMIES; j++) {
                 Enemy *e = &g->enemies[j];
                 float rad = enemy_radius(e->type);
-                if (e->active && hit(b->x, b->y, e->x, e->y, rad)) {
+                if (e->active && e->type == ENEMY_OBSTACLE && hit(b->x, b->y, e->x, e->y, rad * 0.8f)) {
+                    b->active = false;   /* rocks just eat lasers */
+                    particles_sparks(b->x, b->y, 200, 180, 150);
+                    break;
+                }
+                if (e->active && e->type != ENEMY_OBSTACLE && hit(b->x, b->y, e->x, e->y, rad)) {
                     b->active = false;
                     particles_sparks(b->x, b->y, 255, 120, 80);
                     e->flash = 0.08f;
@@ -299,8 +309,9 @@ static void collisions(Game *g)
         for (int j = 0; j < MAX_ENEMIES; j++) {
             Enemy *e = &g->enemies[j];
             if (e->active && p->alive && p->invuln <= 0 &&
-                hit(e->x, e->y, p->x, p->y, PLAYER_RADIUS + enemy_radius(e->type) * 0.8f)) {
-                kill_enemy(g, e);
+                hit(e->x, e->y, p->x, p->y, PLAYER_RADIUS + enemy_radius(e->type) * 0.7f)) {
+                if (e->type != ENEMY_OBSTACLE)
+                    kill_enemy(g, e);
                 game_damage_player(g, p);
             }
         }
@@ -365,7 +376,8 @@ void game_update(App *app, Game *g, float dt)
 
     g->spawn_timer -= edt;
     if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && !g->boss.active &&
-        game_any_alive(g) && !g->victory && g->shop_timer <= 0) {
+        game_any_alive(g) && !g->victory && g->shop_timer <= 0 &&
+        (!game_is_ground_wave(g->wave) || g->ground > 0.9f)) {
         enemy_spawn(g);
         g->spawn_timer = spawn_interval(g->wave) * frand(0.7f, 1.3f);
     }
@@ -383,6 +395,11 @@ void game_update(App *app, Game *g, float dt)
         if (g->shop_timer <= 0)
             g->want_shop = true;
     }
+    /* Descend to the surface for a ground run and climb back after it. */
+    bool want_ground = game_is_ground_wave(g->wave) && g->jump <= 0 && !g->boss.active;
+    g->ground = approachf(g->ground, want_ground ? 1.0f : 0.0f, 1.6f, dt);
+    if (g->ground < 0.01f && !want_ground) g->ground = 0;
+    if (g->ground > 0) g->ground_scroll += GROUND_SPEED * dt * g->ground;
     if (g->victory) g->victory_time += dt;
     if (g->saved_toast > 0) g->saved_toast -= dt;
     enemies_update(g, edt);
@@ -397,13 +414,53 @@ void game_update(App *app, Game *g, float dt)
     g->shake = approachf(g->shake, 0, 6.0f, dt);
 }
 
+/* The planet surface under a ground run: tiles scrolling down, zooming in while
+ * the squadron descends from orbit. */
+static void render_ground(App *app, const Game *g, float ox, float oy)
+{
+    if (g->ground <= 0)
+        return;
+    SDL_Renderer *r = app->renderer;
+    SDL_Texture *t = app->assets.ground[g->era->locations[g->location].bg];
+    float k = g->ground;
+    float zoom = 0.55f + 0.45f * k;
+    float w = SCREEN_W * zoom, h = SCREEN_H * zoom;
+    float x = (SCREEN_W - w) / 2 + ox;
+    float off = SDL_fmodf(g->ground_scroll * zoom, h);
+    SDL_SetTextureAlphaMod(t, (Uint8)(clampf(k * 1.4f, 0, 1) * 255));
+    SDL_SetTextureColorMod(t, 200, 200, 200);   /* a bit darker so lasers stand out */
+    for (float y = off - h; y < SCREEN_H; y += h) {
+        SDL_Rect dst = {(int)x, (int)(y + oy), (int)w + 1, (int)h + 1};
+        SDL_RenderCopy(r, t, NULL, &dst);
+    }
+    SDL_SetTextureAlphaMod(t, 255);
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+}
+
+/* Dark bands behind the HUD so the text stays readable over bright ground. */
+static void render_hud_backdrop(App *app, const Game *g)
+{
+    if (g->ground <= 0)
+        return;
+    SDL_Renderer *r = app->renderer;
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int i = 0; i < 24; i++) {
+        Uint8 a = (Uint8)(g->ground * 140 * (1.0f - i / 24.0f));
+        SDL_SetRenderDrawColor(r, 0, 0, 0, a);
+        SDL_Rect top = {0, i * 5, SCREEN_W, 5};
+        SDL_Rect bottom = {0, SCREEN_H - (i + 1) * 5, SCREEN_W, 5};
+        SDL_RenderFillRect(r, &top);
+        SDL_RenderFillRect(r, &bottom);
+    }
+}
+
 static void render_hud(App *app, const Game *g)
 {
     SDL_Renderer *r = app->renderer;
     SDL_Color white = {255, 255, 255, 255};
     SDL_Color gold = {255, 220, 90, 255};
     SDL_Color cyan = {80, 200, 255, 255};
-    char buf[64];
+    char buf[128];
 
     snprintf(buf, sizeof buf, "SCORE %07d", g->score);
     text_draw_glow(r, app->assets.font_medium, buf, 20, 14, white, cyan, ALIGN_LEFT);
@@ -483,6 +540,17 @@ static void render_hud(App *app, const Game *g)
             snprintf(buf, sizeof buf, "WAVE %d", g->wave);
             text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, SCREEN_H / 2 + 30,
                       (SDL_Color){255, 220, 90, a}, ALIGN_CENTER);
+        } else if (game_is_ground_wave(g->wave)) {
+            text_draw_glow(r, app->assets.font_big, "GROUND RUN", SCREEN_W / 2, SCREEN_H / 2 - 110,
+                           (SDL_Color){255, 230, 120, a}, (SDL_Color){255, 140, 0, a}, ALIGN_CENTER);
+            snprintf(buf, sizeof buf, "Speeders down to the surface of %s",
+                     g->era->locations[g->location].name);
+            text_draw(r, app->assets.font_medium, buf, SCREEN_W / 2, SCREEN_H / 2 - 20,
+                      (SDL_Color){230, 230, 240, a}, ALIGN_CENTER);
+            snprintf(buf, sizeof buf, "WAVE %d  -  shoot the speeders and turrets, steer around the rocks",
+                     g->wave);
+            text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, SCREEN_H / 2 + 30,
+                      (SDL_Color){255, 220, 90, a}, ALIGN_CENTER);
         } else {
             snprintf(buf, sizeof buf, "WAVE %d", g->wave);
             text_draw_glow(r, app->assets.font_big, buf, SCREEN_W / 2, SCREEN_H / 2 - 60,
@@ -501,6 +569,7 @@ void game_render(App *app, Game *g)
     }
 
     starfield_render(app, ox, oy);
+    render_ground(app, g, ox, oy);
     boss_render(app, g, ox, oy);
     enemies_render(app, g, ox, oy);
     powerups_render(app, g, ox, oy);
@@ -531,5 +600,6 @@ void game_render(App *app, Game *g)
         SDL_RenderFillRect(r, NULL);
     }
 
+    render_hud_backdrop(app, g);
     render_hud(app, g);
 }

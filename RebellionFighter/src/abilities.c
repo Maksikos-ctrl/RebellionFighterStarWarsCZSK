@@ -40,7 +40,7 @@ static void force_push(Game *g, Player *p)
     }
     for (int i = 0; i < MAX_ENEMIES; i++) {
         Enemy *e = &g->enemies[i];
-        if (!e->active)
+        if (!e->active || e->type == ENEMY_OBSTACLE)
             continue;
         float dx = e->x - p->x, dy = e->y - p->y;
         if (dx * dx + dy * dy < r2) {

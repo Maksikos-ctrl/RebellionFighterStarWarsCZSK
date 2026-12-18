@@ -43,6 +43,11 @@ typedef enum {
     SHIP_SITH_GUNSHIP,
     SHIP_SITH_BOMBER,
     SHIP_BOSS_SITH_WARSHIP,
+    SHIP_SPEEDER,          /* ground runs */
+    SHIP_SPEEDER_ENEMY,
+    SHIP_TURRET,
+    SHIP_ROCK,
+    SHIP_TREE,
     SHIP_COUNT
 } ShipSprite;
 
@@ -71,6 +76,7 @@ typedef struct {
     SDL_Texture *portraits[PORTRAIT_COUNT];
     SDL_Texture *nebula[LOC_COUNT];
     SDL_Texture *planet[LOC_COUNT];
+    SDL_Texture *ground[LOC_COUNT];   /* surface for the low-level ground run */
     SDL_Texture *heart;
     SDL_Texture *heart_half;
     SDL_Texture *background;

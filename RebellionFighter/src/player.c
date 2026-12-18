@@ -168,8 +168,23 @@ void player_render(App *app, const Game *g, const Player *p, float ox, float oy)
     /* Blink while invulnerable. */
     if (p->invuln > 0 && ((int)(p->invuln * 12) & 1))
         return;
-    player_draw_ship(app, app->assets.ships[g->era->player_ship], g->era->engine,
-                     p->x + ox, p->y + oy, p->bank, 1.0f, 255);
+    if (g->ground > 0.5f) {
+        /* Ground run: a speeder bike with its shadow on the surface. */
+        SDL_Texture *glow = app->assets.glow;
+        SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureColorMod(glow, 0, 0, 0);
+        SDL_SetTextureAlphaMod(glow, 120);
+        SDL_Rect sh = {(int)(p->x + ox - 40 + 16), (int)(p->y + oy - 70 + 26), 80, 150};
+        SDL_RenderCopy(app->renderer, glow, NULL, &sh);
+        SDL_SetTextureColorMod(glow, 255, 255, 255);
+        SDL_SetTextureAlphaMod(glow, 255);
+        SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD);
+        player_draw_ship(app, app->assets.ships[SHIP_SPEEDER], (SDL_Color){255, 150, 60, 255},
+                         p->x + ox, p->y + oy, p->bank, 0.82f, 255);
+    } else {
+        player_draw_ship(app, app->assets.ships[g->era->player_ship], g->era->engine,
+                         p->x + ox, p->y + oy, p->bank, 1.0f, 255);
+    }
     if (g->player_count > 1) {
         /* Tag the ships so the two players can tell them apart. */
         SDL_Color col = p->id ? (SDL_Color){255, 170, 70, 255} : (SDL_Color){90, 200, 255, 255};

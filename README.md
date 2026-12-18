@@ -14,11 +14,14 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ![Screenshot: the hangar between planets](RebellionFighter/docs/screenshot_hangar.png)
 
+![Screenshots: ground runs](RebellionFighter/docs/screenshots_ground.png)
+
 ## Features
 
 - Three wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada), **Age of the Empire** (rebel fighter vs. imperial squadrons) and **The Old Republic** (Jedi starfighter vs. Sith fleet), each with its own ships, laser colours, music and boss
 - Nine original pilots, three per war, each with a portrait, their own speed, firepower and hull, and a special ability on Shift: homing missile volley, Force push shockwave, overdrive (triple fire rate), Force focus (enemies slow down) or two wingmen that fly with you
 - A full campaign per war: three planets, nine waves and a boss on every planet. Destroy the last capital ship to win and see the ending: the fleet celebrates with fireworks, jumps home in formation, an epilogue crawl tells what happened next and your pilot gets a medal (with its own victory march)
+- Ground runs: the middle wave of every planet drops the squadron to the surface on speeder bikes, over dunes, ice fields, lava, jungle canopy, crystal plains and more, with enemy speeders, gun turrets and rocks to steer around
 - Two-player co-op on one computer: each player picks a pilot, shares score, credits and upgrades; a pilot who is shot down rejoins at the next planet
 - A hangar between planets: spend credits earned from kills and bosses on rapid fire, laser power, a shield generator, hull plating, engines, a faster ability recharge or hull repair (three levels each, kept in the save)
 - Autosave at the start of every planet: **Continue** in the main menu picks up where you left off, and after a game over Enter retries from the current planet. Won wars are marked on the war selection screen
@@ -131,7 +134,7 @@ RebellionFighter/
 │   └── starfield.c   parallax background
 ├── assets/           images, fonts, audio/ (generated sounds and music)
 ├── tools/gen_audio.py  synthesizes every sound and music track
-├── tools/gen_art.py    draws the new ships, planets, nebulae and pilot portraits
+├── tools/gen_art.py    draws the new ships, planets, nebulae, pilot portraits and ground-run art
 ├── Makefile
 └── CMakeLists.txt
 ```

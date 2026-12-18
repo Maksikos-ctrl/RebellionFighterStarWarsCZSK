@@ -24,6 +24,10 @@ typedef enum {
     ENEMY_GUNNER,      /* stops near the top and fires aimed bursts */
     ENEMY_INTERCEPTOR, /* fast, swoops in from the side, fires 3-shot bursts */
     ENEMY_BOMBER,      /* big and slow, fires spreads of heavy bolts */
+    /* Ground runs only: */
+    ENEMY_SPEEDER,     /* enemy speeder bike, weaves and shoots straight ahead */
+    ENEMY_TURRET,      /* gun emplacement on the ground, scrolls past and aims */
+    ENEMY_OBSTACLE,    /* rock or tree: can't be destroyed, don't fly into it */
     ENEMY_TYPE_COUNT
 } EnemyType;
 
@@ -144,6 +148,8 @@ typedef struct {
     bool want_shop;     /* main.c switches to the hangar screen */
     float saved_toast;  /* "PROGRESS SAVED" text time left */
     bool victory;       /* last boss destroyed: the campaign is won */
+    float ground;       /* 0 = in space, 1 = skimming the surface (blends during descent) */
+    float ground_scroll;/* how far the surface has scrolled, in pixels */
     float victory_time; /* seconds since the victory */
 } Game;
 
@@ -155,6 +161,9 @@ void game_reset(App *app, Game *g, const struct Era *era, const struct Pilot *co
 /* Closest living player to a point (for enemy aim), or NULL if everyone is down. */
 Player *game_nearest_player(Game *g, float x, float y);
 bool game_any_alive(const Game *g);
+/* The middle wave of every planet is a low-level run over its surface. */
+bool game_is_ground_wave(int wave);
+#define GROUND_SPEED 420.0f   /* pixels per second the surface scrolls by */
 void game_update(App *app, Game *g, float dt);
 void game_render(App *app, Game *g);
 bool game_finished(const Game *g);

@@ -59,7 +59,8 @@ static const char *SHIP_FILES[SHIP_COUNT] = {
     "sprites/droid_fighter.png", "sprites/droid_gunship.png", "sprites/droid_bomber.png",
     "sprites/imperial_bomber.png", "sprites/boss_droid_carrier.png", "sprites/boss_dreadnought.png",
     "sprites/jedi_fighter.png", "sprites/sith_fighter.png", "sprites/sith_gunship.png",
-    "sprites/sith_bomber.png", "sprites/boss_sith_warship.png",
+    "sprites/sith_bomber.png", "sprites/boss_sith_warship.png", "sprites/speeder.png",
+    "sprites/speeder_enemy.png", "sprites/turret.png", "sprites/rock.png", "sprites/tree.png",
 };
 
 static const char *NEBULA_FILES[LOC_COUNT] = {
@@ -72,6 +73,12 @@ static const char *PLANET_FILES[LOC_COUNT] = {
     "locations/planet_desert.png", "locations/planet_ocean.png", "locations/planet_lava.png",
     "locations/planet_ice.png", "locations/planet_gasgiant.png", "locations/planet_moon.png",
     "locations/planet_jungle.png", "locations/planet_crystal.png", "locations/planet_tomb.png",
+};
+
+static const char *GROUND_FILES[LOC_COUNT] = {
+    "locations/ground_desert.jpg", "locations/ground_ocean.jpg", "locations/ground_lava.jpg",
+    "locations/ground_ice.jpg", "locations/ground_clouds.jpg", "locations/ground_metal.jpg",
+    "locations/ground_jungle.jpg", "locations/ground_crystal.jpg", "locations/ground_tomb.jpg",
 };
 
 static const char *PORTRAIT_FILES[PORTRAIT_COUNT] = {
@@ -97,6 +104,7 @@ bool assets_load(App *app)
     for (int i = 0; i < LOC_COUNT; i++) {
         ok &= (a->nebula[i] = load_texture(r, NEBULA_FILES[i])) != NULL;
         ok &= (a->planet[i] = load_texture(r, PLANET_FILES[i])) != NULL;
+        ok &= (a->ground[i] = load_texture(r, GROUND_FILES[i])) != NULL;
     }
     a->heart = load_texture(r, "fullHeart.png");
     a->heart_half = load_texture(r, "sprites/heart_half.png");
@@ -124,6 +132,8 @@ void assets_free(Assets *a)
             SDL_DestroyTexture(a->nebula[i]);
         if (a->planet[i])
             SDL_DestroyTexture(a->planet[i]);
+        if (a->ground[i])
+            SDL_DestroyTexture(a->ground[i]);
     }
     SDL_Texture *tex[] = {a->heart, a->heart_half, a->background, a->glow};
     for (size_t i = 0; i < sizeof tex / sizeof tex[0]; i++)
