@@ -21,10 +21,12 @@ void save_load(SaveData *s)
     char line[256];
     while (fgets(line, sizeof line, f)) {
         unsigned won;
-        int era, pilot, wave, score, kills;
+        int era, pilot, wave, score, kills, credits = 0, u[SAVE_UPGRADES] = {0};
         if (sscanf(line, "won %u", &won) == 1) {
             s->won = won;
-        } else if (sscanf(line, "checkpoint %d %d %d %d %d", &era, &pilot, &wave, &score, &kills) == 5) {
+        } else if (sscanf(line, "checkpoint %d %d %d %d %d %d %d %d %d %d %d %d", &era, &pilot, &wave,
+                          &score, &kills, &credits, &u[0], &u[1], &u[2], &u[3], &u[4], &u[5]) >= 5) {
+            /* Older saves stop after kills: no credits or upgrades then. */
             /* Ignore anything out of range instead of trusting the file. */
             if (era >= 0 && era < 16 && pilot >= 0 && pilot < 16 && wave >= 1 && wave < 1000 &&
                 score >= 0 && kills >= 0) {
@@ -34,6 +36,9 @@ void save_load(SaveData *s)
                 s->wave = wave;
                 s->score = score;
                 s->kills = kills;
+                s->credits = credits > 0 ? credits : 0;
+                for (int i = 0; i < SAVE_UPGRADES; i++)
+                    s->upg[i] = u[i] < 0 ? 0 : u[i] > 3 ? 3 : u[i];
             }
         }
     }
@@ -49,6 +54,8 @@ void save_write(const SaveData *s)
         return;
     fprintf(f, "RFSAVE 1\nwon %u\n", s->won);
     if (s->has_checkpoint)
-        fprintf(f, "checkpoint %d %d %d %d %d\n", s->era, s->pilot, s->wave, s->score, s->kills);
+        fprintf(f, "checkpoint %d %d %d %d %d %d %d %d %d %d %d %d\n", s->era, s->pilot, s->wave,
+                s->score, s->kills, s->credits, s->upg[0], s->upg[1], s->upg[2], s->upg[3], s->upg[4],
+                s->upg[5]);
     fclose(f);
 }

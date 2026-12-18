@@ -17,6 +17,7 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 - Three wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada), **Age of the Empire** (rebel fighter vs. imperial squadrons) and **The Old Republic** (Jedi starfighter vs. Sith fleet), each with its own ships, laser colours, music and boss
 - Nine original pilots, three per war, each with a portrait, their own speed, firepower and hull, and a special ability on Shift: homing missile volley, Force push shockwave, overdrive (triple fire rate), Force focus (enemies slow down) or two wingmen that fly with you
 - A full campaign per war: three planets, nine waves and a boss on every planet. Destroy the last capital ship to win and see the ending: the fleet celebrates with fireworks, jumps home in formation, an epilogue crawl tells what happened next and your pilot gets a medal (with its own victory march)
+- A hangar between planets: spend credits earned from kills and bosses on rapid fire, laser power, a shield generator, hull plating, engines, a faster ability recharge or hull repair (three levels each, kept in the save)
 - Autosave at the start of every planet: **Continue** in the main menu picks up where you left off, and after a game over Enter retries from the current planet. Won wars are marked on the war selection screen
 - A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought, Sith warship) with three attack phases, escorts and a chain-explosion death
 - Power-ups dropped by enemies: shield (absorbs 3 hits), triple laser, hull repair
@@ -110,6 +111,7 @@ RebellionFighter/
 │   ├── era.c         the three wars: sides, ships, lasers, music, bosses, locations, pilots
 │   ├── abilities.c   pilot special abilities
 │   ├── victory.c     the ending: celebration, flight home, epilogue crawl, medal
+│   ├── shop.c        the hangar: upgrades between planets
 │   ├── save.c        checkpoint and won wars (save.txt next to the high score)
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
 │   ├── player.c      player ship
@@ -133,7 +135,7 @@ RebellionFighter/
 
 ## Testing shortcuts
 
-`RF_START_WAVE=7 ./rebellion-fighter` starts at a later wave (`RF_START_WAVE=9` goes straight to the last planet, handy for seeing the ending), `RF_QUICK_WAVES=1` ends each wave after 3 kills and gives bosses only 20 hull points (handy for checking bosses and hyperspace jumps).
+`RF_START_WAVE=7 ./rebellion-fighter` starts at a later wave (`RF_START_WAVE=9` goes straight to the last planet, handy for seeing the ending), `RF_CREDITS=5000` starts with money for the hangar, `RF_QUICK_WAVES=1` ends each wave after 3 kills and gives bosses only 20 hull points (handy for checking bosses and hyperspace jumps).
 
 ## Saves
 

@@ -24,6 +24,7 @@ typedef enum {
     STATE_PAUSE,
     STATE_GAMEOVER,
     STATE_VICTORY,
+    STATE_SHOP,
     STATE_QUIT
 } GameState;
 

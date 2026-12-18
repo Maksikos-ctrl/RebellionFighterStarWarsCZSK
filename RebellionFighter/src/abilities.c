@@ -65,7 +65,7 @@ static void activate(Game *g)
 {
     const Player *p = &g->player;
     Ability a = current(g);
-    g->ability_cd = ABILITIES[a].cooldown;
+    g->ability_cd = ABILITIES[a].cooldown * (1.0f - 0.15f * g->upg[UPG_ABILITY]);
     g->ability_time = ABILITIES[a].duration;
     audio_play(a == ABILITY_MISSILES ? SFX_LASER_HEAVY : SFX_WHOOSH);
 
@@ -205,7 +205,8 @@ void ability_render_hud(App *app, const Game *g)
     snprintf(buf, sizeof buf, "%s  [SHIFT]", info->name);
     text_draw(r, app->assets.font_small, buf, x, y, col, ALIGN_LEFT);
 
-    float fill = ready ? 1.0f : 1.0f - g->ability_cd / info->cooldown;
+    float full_cd = info->cooldown * (1.0f - 0.15f * g->upg[UPG_ABILITY]);
+    float fill = ready ? 1.0f : 1.0f - g->ability_cd / full_cd;
     if (g->ability_time > 0 && info->duration > 0)
         fill = g->ability_time / info->duration;   /* show time left while it runs */
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);

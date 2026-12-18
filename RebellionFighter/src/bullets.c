@@ -8,7 +8,8 @@ void bullet_fire(Game *g, float x, float y, float vx, float vy, float size, bool
     for (int i = 0; i < MAX_BULLETS; i++) {
         Bullet *b = &g->bullets[i];
         if (!b->active) {
-            *b = (Bullet){x, y, vx, vy, size, from_player, true, false, 1.0f};
+            float dmg = from_player ? 1.0f + 0.5f * g->upg[UPG_LASER_POWER] : 1.0f;
+            *b = (Bullet){x, y, vx, vy, size, from_player, true, false, dmg};
             return;
         }
     }

@@ -38,11 +38,23 @@ typedef struct {
     int burst;          /* shots left in the current burst */
     int dir;            /* -1 or 1: side an interceptor comes from */
     bool fired_once;
-    int hp;
+    float hp;
     bool active;
 } Enemy;
 
 #define PLAYER_MAX_HP 8   /* most hull any pilot has; 2 points per heart */
+
+/* Upgrades bought in the hangar between planets; each has levels 0..UPGRADE_MAX. */
+typedef enum {
+    UPG_RAPID_FIRE,   /* +15% fire rate per level */
+    UPG_LASER_POWER,  /* +50% laser damage per level */
+    UPG_SHIELD,       /* start every planet with 1/2/3 shield hits */
+    UPG_HULL,         /* +1 heart per level */
+    UPG_ENGINES,      /* +8% speed per level */
+    UPG_ABILITY,      /* -15% ability recharge per level */
+    UPG_COUNT
+} Upgrade;
+#define UPGRADE_MAX 3
 
 typedef enum {
     POWER_SHIELD,   /* absorbs the next 3 hits */
@@ -122,6 +134,10 @@ typedef struct {
     float jump;         /* hyperspace jump time left, 0 = not jumping */
     bool jump_swapped;  /* new location already shown during this jump */
     bool checkpoint;    /* a new planet started: main.c saves progress */
+    int credits;        /* earned from kills, spent in the hangar */
+    int upg[UPG_COUNT]; /* upgrade levels */
+    float shop_timer;   /* > 0: planet cleared, the hangar opens when it runs out */
+    bool want_shop;     /* main.c switches to the hangar screen */
     float saved_toast;  /* "PROGRESS SAVED" text time left */
     bool victory;       /* last boss destroyed: the campaign is won */
     float victory_time; /* seconds since the victory */
@@ -134,6 +150,10 @@ void game_update(App *app, Game *g, float dt);
 void game_render(App *app, Game *g);
 bool game_finished(const Game *g);
 void game_add_shake(Game *g, float amount);
+/* Recomputes speed and hull from the pilot and upgrades. */
+void game_apply_upgrades(Game *g);
+/* Back from the hangar: recharge the shield and jump to the next planet. */
+void game_leave_shop(Game *g);
 
 /* player.c */
 void player_reset(Player *p, const struct Pilot *pilot);
