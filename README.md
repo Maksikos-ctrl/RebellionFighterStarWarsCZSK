@@ -23,6 +23,7 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 - A full campaign per war: three planets, nine waves and a boss on every planet. Destroy the last capital ship to win and see the ending: the fleet celebrates with fireworks, jumps home in formation, an epilogue crawl tells what happened next and your pilot gets a medal (with its own victory march)
 - Ground runs: the middle wave of every planet drops the squadron to the surface on speeder bikes, over dunes, ice fields, lava, jungle canopy, crystal plains and more, with enemy speeders, gun turrets and rocks to steer around
 - Two-player co-op on one computer: each player picks a pilot, shares score, credits and upgrades; a pilot who is shot down rejoins at the next planet
+- Survival mode: endless waves across every location with no shop and ever tougher enemies; the best ten runs go on a records table with your initials
 - A hangar between planets: spend credits earned from kills and bosses on rapid fire, laser power, a shield generator, hull plating, engines, a faster ability recharge or hull repair (three levels each, kept in the save)
 - Autosave at the start of every planet: **Continue** in the main menu picks up where you left off, and after a game over Enter retries from the current planet. Won wars are marked on the war selection screen
 - A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought, Sith warship) with three attack phases, escorts and a chain-explosion death
@@ -123,6 +124,7 @@ RebellionFighter/
 │   ├── abilities.c   pilot special abilities
 │   ├── victory.c     the ending: celebration, flight home, epilogue crawl, medal
 │   ├── shop.c        the hangar: upgrades between planets
+│   ├── records.c     survival records table (records.txt)
 │   ├── save.c        checkpoint and won wars (save.txt next to the high score)
 │   ├── game.c        gameplay: waves, collisions, score, HUD, camera shake
 │   ├── player.c      player ship
@@ -149,7 +151,7 @@ RebellionFighter/
 
 ## Saves
 
-The game keeps `highscore.txt` and `save.txt` in the user's data folder (`SDL_GetPrefPath`): `~/.local/share/RebellionFighter/RebellionFighter/` on Linux, `~/Library/Application Support/RebellionFighter/RebellionFighter/` on macOS, `%APPDATA%\RebellionFighter\RebellionFighter\` on Windows. Delete `save.txt` to reset the campaign progress.
+The game keeps `highscore.txt`, `save.txt` and `records.txt` (survival records) in the user's data folder (`SDL_GetPrefPath`): `~/.local/share/RebellionFighter/RebellionFighter/` on Linux, `~/Library/Application Support/RebellionFighter/RebellionFighter/` on macOS, `%APPDATA%\RebellionFighter\RebellionFighter\` on Windows. Delete `save.txt` to reset the campaign progress.
 
 ## Audio
 

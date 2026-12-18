@@ -33,9 +33,14 @@ void pilot_select_render(App *app);
 void pause_update(App *app, float dt);
 void pause_render(App *app, Game *g);
 
-void gameover_enter(App *app, int score);
+void gameover_enter(App *app, const Game *g);
 void gameover_update(App *app, Game *g, float dt);
 void gameover_render(App *app, Game *g);
+
+/* Survival leaderboard from the main menu. */
+void records_screen_enter(App *app);
+void records_screen_update(App *app, float dt);
+void records_screen_render(App *app);
 
 /* shop.c: the hangar between planets. */
 void shop_enter(App *app, Game *g);

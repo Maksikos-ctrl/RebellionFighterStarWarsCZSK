@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include "screens.h"
 #include "particles.h"
 #include "starfield.h"
@@ -149,7 +150,7 @@ void intro_render(App *app)
 static int menu_sel;
 static float menu_t;
 
-typedef enum { ITEM_CONTINUE, ITEM_NEW, ITEM_COOP, ITEM_QUIT } MenuItem;
+typedef enum { ITEM_CONTINUE, ITEM_NEW, ITEM_COOP, ITEM_SURVIVAL, ITEM_RECORDS, ITEM_QUIT } MenuItem;
 
 /* "CONTINUE" only shows up when there is a checkpoint. */
 static int menu_items(const App *app, MenuItem *out)
@@ -159,6 +160,8 @@ static int menu_items(const App *app, MenuItem *out)
         out[n++] = ITEM_CONTINUE;
     out[n++] = ITEM_NEW;
     out[n++] = ITEM_COOP;
+    out[n++] = ITEM_SURVIVAL;
+    out[n++] = ITEM_RECORDS;
     out[n++] = ITEM_QUIT;
     return n;
 }
@@ -178,13 +181,13 @@ void menu_update(App *app, float dt)
     menu_t += dt;
     starfield_update(dt, 1.0f);
 
-    float sx = SCREEN_W / 2.0f, sy = SCREEN_H - 150 + SDL_sinf(menu_t * 2) * 8;
+    float sx = SCREEN_W / 2.0f, sy = SCREEN_H - 118 + SDL_sinf(menu_t * 2) * 6;
     SDL_Color engine = ERAS[app->era].engine;
     particles_engine(sx - 11, sy + 40, 0, 0, engine);
     particles_engine(sx + 11, sy + 40, 0, 0, engine);
     particles_update(dt);
 
-    MenuItem items[4];
+    MenuItem items[6];
     int n = menu_items(app, items);
     if (menu_sel >= n)
         menu_sel = 0;
@@ -205,6 +208,7 @@ void menu_update(App *app, float dt)
             app->pilot = app->save.pilot;
             app->pilot2 = app->save.pilot2;
             app->players = app->save.players;
+            app->survival = false;
             app->resume = true;
             app_set_state(app, STATE_PLAY);
             break;
@@ -212,7 +216,17 @@ void menu_update(App *app, float dt)
         case ITEM_COOP:
             audio_play(SFX_WHOOSH);
             app->players = items[menu_sel] == ITEM_COOP ? 2 : 1;
+            app->survival = false;
             app_set_state(app, STATE_ERA_SELECT);
+            break;
+        case ITEM_SURVIVAL:
+            audio_play(SFX_WHOOSH);
+            app->players = 1;
+            app->survival = true;
+            app_set_state(app, STATE_ERA_SELECT);
+            break;
+        case ITEM_RECORDS:
+            app_set_state(app, STATE_RECORDS);
             break;
         case ITEM_QUIT:
             app_set_state(app, STATE_QUIT);
@@ -235,12 +249,13 @@ void menu_render(App *app)
     text_draw(r, app->assets.font_small, "a space shooter in C + SDL2", SCREEN_W / 2, 200, GREY,
               ALIGN_CENTER);
 
-    static const char *NAMES[] = {"CONTINUE", "NEW CAMPAIGN", "CO-OP CAMPAIGN (2 PLAYERS)", "QUIT"};
-    MenuItem ids[4];
+    static const char *NAMES[] = {"CONTINUE", "NEW CAMPAIGN", "CO-OP CAMPAIGN (2 PLAYERS)",
+                                  "SURVIVAL MODE", "SURVIVAL RECORDS", "QUIT"};
+    MenuItem ids[6];
     int n = menu_items(app, ids);
     for (int i = 0; i < n; i++) {
         const char *item = NAMES[ids[i]];
-        int y = 262 + i * 50;
+        int y = 236 + i * 44;
         if (i == menu_sel) {
             char buf[64];
             snprintf(buf, sizeof buf, "> %s <", item);
@@ -251,7 +266,7 @@ void menu_render(App *app)
         }
     }
 
-    int y = 262 + n * 50 + 6;
+    int y = 236 + n * 44 + 6;
     if (app->save.has_checkpoint) {
         /* What CONTINUE will load. */
         const SaveData *s = &app->save;
@@ -272,7 +287,7 @@ void menu_render(App *app)
     text_draw(r, app->assets.font_small, hs, SCREEN_W / 2, y, GOLD, ALIGN_CENTER);
 
     player_draw_ship(app, app->assets.ships[ERAS[app->era].player_ship], ERAS[app->era].engine,
-                     SCREEN_W / 2.0f, SCREEN_H - 150 + SDL_sinf(menu_t * 2) * 8,
+                     SCREEN_W / 2.0f, SCREEN_H - 118 + SDL_sinf(menu_t * 2) * 6,
                      SDL_sinf(menu_t * 0.9f) * 0.5f, 1.0f, 255);
 
     if (input_has_gamepad())
@@ -619,26 +634,77 @@ void pause_render(App *app, Game *g)
 
 static bool new_record;
 static float over_t;
+/* Survival: arcade initials for the leaderboard. */
+static bool entering;
+static int letter_pos;
+static char initials[4];
+static int record_place;   /* place in the table after entering, or -1 */
 
-void gameover_enter(App *app, int score)
+void gameover_enter(App *app, const Game *g)
 {
     over_t = 0;
-    new_record = score > app->high_score;
+    new_record = g->score > app->high_score;
     if (new_record)
-        app->high_score = score;
+        app->high_score = g->score;
+    record_place = -1;
+    entering = g->survival && records_rank(&app->records, g->score) >= 0;
+    letter_pos = 0;
+    memcpy(initials, app->records.last_name, 4);
+}
+
+static void finish_entry(App *app, const Game *g)
+{
+    Record rec = {0};
+    memcpy(rec.name, initials, 4);
+    rec.score = g->score;
+    rec.wave = g->wave;
+    rec.era = app->era;
+    snprintf(rec.pilot, sizeof rec.pilot, "%s", g->players[0].pilot->name);
+    memcpy(app->records.last_name, initials, 4);
+    record_place = records_insert(&app->records, &rec);
+    records_save(&app->records);
+    entering = false;
+    over_t = 0.5f;
+    audio_play(SFX_POWERUP);
 }
 
 void gameover_update(App *app, Game *g, float dt)
 {
+    const Input *in = &app->input;
     over_t += dt;
     game_update(app, g, dt); /* the world keeps moving behind the overlay */
     if (over_t < 0.8f)
         return;
-    if (input_pressed(&app->input, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
-        /* Retry from the start of the planet where the pilot fell. */
-        app->resume = app->save.has_checkpoint;
+    if (entering) {
+        /* Up/Down change the letter, Left/Right move, Enter confirms. */
+        if (input_pressed(in, SDL_SCANCODE_UP, SDL_SCANCODE_W)) {
+            initials[letter_pos] = initials[letter_pos] == 'Z' ? 'A' : initials[letter_pos] + 1;
+            audio_play(SFX_MENU_MOVE);
+        }
+        if (input_pressed(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S)) {
+            initials[letter_pos] = initials[letter_pos] == 'A' ? 'Z' : initials[letter_pos] - 1;
+            audio_play(SFX_MENU_MOVE);
+        }
+        if (input_pressed(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A) && letter_pos > 0)
+            letter_pos--;
+        if (input_pressed(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D) && letter_pos < 2)
+            letter_pos++;
+        if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
+            if (letter_pos < 2) {
+                letter_pos++;
+                audio_play(SFX_MENU_SELECT);
+            } else {
+                finish_entry(app, g);
+            }
+        }
+        return;
+    }
+    if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
+        /* Campaign: retry from the start of the planet where the pilot fell.
+         * Survival: a fresh run. */
+        app->resume = !g->survival && app->save.has_checkpoint;
         app_set_state(app, STATE_PLAY);
-    } else if (input_pressed(&app->input, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE))
+    } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE))
         app_set_state(app, STATE_MENU);
 }
 
@@ -646,25 +712,91 @@ void gameover_render(App *app, Game *g)
 {
     SDL_Renderer *r = app->renderer;
     game_render(app, g);
-    dim_screen(r, (Uint8)(clampf(over_t * 2, 0, 1) * 150));
+    bool table = g->survival && !entering;
+    dim_screen(r, (Uint8)(clampf(over_t * 2, 0, 1) * (table || entering ? 200 : 150)));
 
-    text_draw_glow(r, app->assets.font_big, "GAME OVER", SCREEN_W / 2, 180,
+    int top = table ? 40 : 180;
+    text_draw_glow(r, app->assets.font_big, "GAME OVER", SCREEN_W / 2, top,
                    (SDL_Color){255, 90, 70, 255}, (SDL_Color){255, 30, 0, 255}, ALIGN_CENTER);
-    char buf[64];
+    char buf[96];
     snprintf(buf, sizeof buf, "SCORE  %07d", g->score);
-    text_draw(r, app->assets.font_medium, buf, SCREEN_W / 2, 300, WHITE, ALIGN_CENTER);
+    text_draw(r, app->assets.font_medium, buf, SCREEN_W / 2, top + 120, WHITE, ALIGN_CENTER);
     snprintf(buf, sizeof buf, "%s   -   WAVE %d   -   KILLS %d", g->era->locations[g->location].name,
              g->wave, g->kills);
-    text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 345, GREY, ALIGN_CENTER);
-    if (new_record && ((int)(over_t * 3) & 1) == 0)
+    text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, top + 165, GREY, ALIGN_CENTER);
+
+    if (entering && over_t > 0.8f) {
+        text_draw_glow(r, app->assets.font_medium, "NEW SURVIVAL RECORD!  ENTER YOUR INITIALS", SCREEN_W / 2,
+                       top + 215, GOLD, ORANGE_GLOW, ALIGN_CENTER);
+        for (int i = 0; i < 3; i++) {
+            char ch[2] = {initials[i], 0};
+            int x = SCREEN_W / 2 - 70 + i * 70;
+            bool cur = i == letter_pos;
+            if (cur) {
+                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(r, 80, 160, 255, (Uint8)(120 + 100 * SDL_sinf(over_t * 8)));
+                SDL_Rect box = {x - 28, top + 262, 56, 76};
+                SDL_RenderFillRect(r, &box);
+            }
+            text_draw_glow(r, app->assets.font_big, ch, x, top + 262, cur ? WHITE : GOLD,
+                           (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
+        }
+        text_draw(r, app->assets.font_small, "Up/Down - letter     Left/Right - move     Enter - next / done",
+                  SCREEN_W / 2, top + 370, GREY, ALIGN_CENTER);
+        return;
+    }
+    if (table) {
+        text_draw_glow(r, app->assets.font_medium, "SURVIVAL RECORDS", SCREEN_W / 2, top + 210, GOLD,
+                       ORANGE_GLOW, ALIGN_CENTER);
+        records_render(app, &app->records, top + 255, record_place, over_t);
+    } else if (new_record && ((int)(over_t * 3) & 1) == 0) {
         text_draw_glow(r, app->assets.font_medium, "NEW HIGH SCORE!", SCREEN_W / 2, 390, GOLD,
                        ORANGE_GLOW, ALIGN_CENTER);
+    }
     if (over_t > 0.8f) {
-        if (app->save.has_checkpoint)
+        if (g->survival)
+            snprintf(buf, sizeof buf, "Enter - new survival run        Esc - main menu");
+        else if (app->save.has_checkpoint)
             snprintf(buf, sizeof buf, "Enter - retry from %s        Esc - main menu",
                      g->era->locations[g->location].name);
         else
             snprintf(buf, sizeof buf, "Enter - fly again        Esc - main menu");
-        text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 470, WHITE, ALIGN_CENTER);
+        text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, table ? SCREEN_H - 44 : 470, WHITE,
+                  ALIGN_CENTER);
     }
+}
+
+/* ------------------------------------------------------------ records */
+
+static float records_t;
+
+void records_screen_enter(App *app)
+{
+    (void)app;
+    records_t = 0;
+}
+
+void records_screen_update(App *app, float dt)
+{
+    records_t += dt;
+    starfield_update(dt, 1.0f);
+    particles_update(dt);
+    const Input *in = &app->input;
+    if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE) ||
+        input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE))
+        app_set_state(app, STATE_MENU);
+}
+
+void records_screen_render(App *app)
+{
+    SDL_Renderer *r = app->renderer;
+    starfield_render(app, 0, 0);
+    dim_screen(r, 120);
+    text_draw_glow(r, app->assets.font_big, "SURVIVAL RECORDS", SCREEN_W / 2, 50, GOLD, ORANGE_GLOW,
+                   ALIGN_CENTER);
+    text_draw(r, app->assets.font_small, "Endless waves, no hangar, no saves: how long can you last?",
+              SCREEN_W / 2, 140, GREY, ALIGN_CENTER);
+    records_render(app, &app->records, 200, -1, records_t);
+    text_draw(r, app->assets.font_small, "Enter / Esc - back", SCREEN_W / 2, SCREEN_H - 50, GREY,
+              ALIGN_CENTER);
 }

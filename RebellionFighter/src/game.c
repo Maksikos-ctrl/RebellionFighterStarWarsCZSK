@@ -385,7 +385,9 @@ void game_update(App *app, Game *g, float dt)
     bool boss_was_active = g->boss.active;
     boss_update(g, edt);
     if (boss_was_active && !g->boss.active) {
-        if (g->wave >= LOCATIONS_PER_ERA * WAVES_PER_LOCATION)
+        if (g->survival)
+            advance_wave(g);   /* survival never ends: straight on to the next planet */
+        else if (g->wave >= LOCATIONS_PER_ERA * WAVES_PER_LOCATION)
             win_campaign(g);   /* the last capital ship: the war is won */
         else
             g->shop_timer = 2.5f;   /* capital ship destroyed: visit the hangar, then jump */
@@ -466,10 +468,13 @@ static void render_hud(App *app, const Game *g)
     text_draw_glow(r, app->assets.font_medium, buf, 20, 14, white, cyan, ALIGN_LEFT);
     snprintf(buf, sizeof buf, "HI %07d", SDL_max(app->high_score, g->score));
     text_draw(r, app->assets.font_small, buf, 22, 52, (SDL_Color){180, 180, 200, 255}, ALIGN_LEFT);
-    snprintf(buf, sizeof buf, "CREDITS %d", g->credits);
-    text_draw(r, app->assets.font_small, buf, 22, 76, (SDL_Color){120, 255, 160, 255}, ALIGN_LEFT);
+    if (!g->survival) {   /* survival has no hangar to spend credits in */
+        snprintf(buf, sizeof buf, "CREDITS %d", g->credits);
+        text_draw(r, app->assets.font_small, buf, 22, 76, (SDL_Color){120, 255, 160, 255}, ALIGN_LEFT);
+    }
 
-    snprintf(buf, sizeof buf, "WAVE %d  -  %s", g->wave, g->era->locations[g->location].name);
+    snprintf(buf, sizeof buf, "%sWAVE %d  -  %s", g->survival ? "SURVIVAL  -  " : "", g->wave,
+             g->era->locations[g->location].name);
     text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 18, gold, ALIGN_CENTER);
 
     /* Hearts top right, one row per player, with active power-ups under them. */

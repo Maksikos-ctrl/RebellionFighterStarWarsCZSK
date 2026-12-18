@@ -98,6 +98,7 @@ void app_set_state(App *app, GameState next)
                 }
             }
             app->resume = false;
+            game.survival = app->survival;
         }
         break;
     case STATE_VICTORY:
@@ -112,9 +113,12 @@ void app_set_state(App *app, GameState next)
     case STATE_SHOP:
         shop_enter(app, &game);
         break;
+    case STATE_RECORDS:
+        records_screen_enter(app);
+        break;
     case STATE_GAMEOVER:
         audio_music(MUSIC_NONE);
-        gameover_enter(app, game.score);
+        gameover_enter(app, &game);
         highscore_save(app->high_score);
         break;
     default:
@@ -153,7 +157,9 @@ static void update(App *app, float dt)
             break;
         }
         game_update(app, &game, dt);
-        if (game.checkpoint) {
+        if (game.checkpoint && game.survival) {
+            game.checkpoint = false;   /* survival runs aren't saved */
+        } else if (game.checkpoint) {
             /* Autosave at the start of every planet. */
             game.checkpoint = false;
             app->save.has_checkpoint = true;
@@ -189,6 +195,9 @@ static void update(App *app, float dt)
     case STATE_SHOP:
         shop_update(app, &game, dt);
         break;
+    case STATE_RECORDS:
+        records_screen_update(app, dt);
+        break;
     default:
         break;
     }
@@ -210,6 +219,7 @@ static void render(App *app)
     case STATE_GAMEOVER: gameover_render(app, &game); break;
     case STATE_VICTORY:  victory_render(app); break;
     case STATE_SHOP:     shop_render(app, &game); break;
+    case STATE_RECORDS:  records_screen_render(app); break;
     default: break;
     }
 
@@ -298,6 +308,7 @@ int main(int argc, char *argv[])
 
     app.high_score = highscore_load();
     save_load(&app.save);
+    records_load(&app.records);
     app.players = 1;
     if (app.save.era >= ERA_COUNT || app.save.pilot >= PILOTS_PER_ERA || app.save.pilot2 >= PILOTS_PER_ERA)
         app.save.has_checkpoint = false;

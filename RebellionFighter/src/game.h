@@ -148,6 +148,7 @@ typedef struct {
     bool want_shop;     /* main.c switches to the hangar screen */
     float saved_toast;  /* "PROGRESS SAVED" text time left */
     bool victory;       /* last boss destroyed: the campaign is won */
+    bool survival;      /* endless mode: no hangar, no saves, planets repeat */
     float ground;       /* 0 = in space, 1 = skimming the surface (blends during descent) */
     float ground_scroll;/* how far the surface has scrolled, in pixels */
     float victory_time; /* seconds since the victory */

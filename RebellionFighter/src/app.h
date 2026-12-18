@@ -7,6 +7,7 @@
 
 #include "input.h"
 #include "save.h"
+#include "records.h"
 
 /* Logical resolution. The window can be resized; SDL scales everything. */
 #define SCREEN_W 1280
@@ -25,6 +26,7 @@ typedef enum {
     STATE_GAMEOVER,
     STATE_VICTORY,
     STATE_SHOP,
+    STATE_RECORDS,
     STATE_QUIT
 } GameState;
 
@@ -103,6 +105,8 @@ typedef struct App {
     int players;      /* 1, or 2 for co-op */
     SaveData save;    /* checkpoint and won wars */
     bool resume;      /* next game starts from the checkpoint */
+    bool survival;    /* endless survival mode instead of the campaign */
+    Records records;  /* survival leaderboard */
 } App;
 
 /* Switch state; runs the enter hook of the new state. */

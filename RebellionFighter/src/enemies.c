@@ -105,6 +105,8 @@ void enemy_spawn_type(Game *g, EnemyType type, float x)
     e->type = type;
     e->active = true;
     e->hp = INFO[type].hp + (g->wave >= 6 ? 1 : 0);
+    if (g->wave > 9 && type != ENEMY_OBSTACLE)
+        e->hp += (g->wave - 9) / 4;   /* survival: enemies keep getting tougher */
     e->x = e->base_x = frand(ENEMY_W, SCREEN_W - ENEMY_W);
     e->y = -ENEMY_H * INFO[type].scale;
     e->fire_timer = frand(0.4f, 1.4f);
