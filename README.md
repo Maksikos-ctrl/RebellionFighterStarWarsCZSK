@@ -65,8 +65,7 @@ Ready-to-play builds are on the [Releases page](https://github.com/Maksikos-ctrl
 | System | File | How to start |
 |---|---|---|
 | Windows 10/11 | `RebellionFighter-Windows.zip` | Unzip and run `RebellionFighter.exe`. If SmartScreen warns, click *More info* → *Run anyway*. |
-| macOS 15+, Apple Silicon (M1 and later) | `RebellionFighter-macOS-AppleSilicon.zip` | Unzip and move *Rebellion Fighter* to Applications. The first time, right-click it → *Open* → *Open* (the app isn't notarized). |
-| macOS 15+, Intel | `RebellionFighter-macOS-Intel.zip` | Same as above. |
+| macOS 10.13+ (Apple Silicon and Intel) | `RebellionFighter-macOS.zip` | Unzip and move *Rebellion Fighter* to Applications. The first time, right-click it → *Open* → *Open* (the app isn't notarized). |
 | Linux | `RebellionFighter-Linux.tar.gz` | Install the SDL2 runtime (`sudo apt install libsdl2-2.0-0 libsdl2-image-2.0-0 libsdl2-ttf-2.0-0 libsdl2-mixer-2.0-0`), unpack and run `./rebellion-fighter`. |
 
 If macOS says the app "is damaged", run `xattr -cr "/Applications/Rebellion Fighter.app"` once in Terminal.
@@ -155,7 +154,7 @@ RebellionFighter/
 │   ├── particles.c   explosions, sparks, engine trails
 │   └── starfield.c   parallax background
 ├── assets/           images, fonts (sans.ttf is Liberation Sans, SIL OFL, see LICENSE-sans.txt), audio/
-├── packaging/        Info.plist for the macOS app bundle
+├── packaging/        macOS app bundle: Info.plist and build_macos.sh (universal build)
 ├── tools/gen_audio.py  synthesizes every sound and music track
 ├── tools/gen_art.py    draws the new ships, planets, nebulae, pilot portraits and ground-run art
 ├── Makefile

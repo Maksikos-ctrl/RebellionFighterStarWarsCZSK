@@ -57,45 +57,18 @@ jobs:
           path: RebellionFighter/RebellionFighter-Windows.zip
 
   macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: AppleSilicon
-          - runner: macos-15-intel
-            arch: Intel
-    runs-on: ${{ matrix.runner }}
+    # One universal app (Apple Silicon + Intel) built against the official SDL2
+    # frameworks; Homebrew no longer has packages for Intel Macs.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
-      - name: Install SDL2
-        run: brew install pkg-config sdl2 sdl2_image sdl2_ttf sdl2_mixer dylibbundler
-      - name: Build
+      - name: Build and package
         working-directory: RebellionFighter
-        run: make
-      - name: Package
-        working-directory: RebellionFighter
-        run: |
-          app="dist/Rebellion Fighter.app"
-          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp rebellion-fighter "$app/Contents/MacOS/"
-          cp packaging/Info.plist "$app/Contents/"
-          # Inside an .app SDL_GetBasePath() is Contents/Resources/, where the game looks for assets/.
-          cp -R assets "$app/Contents/Resources/"
-          # Copy the Homebrew dylibs into the bundle and point the executable at them.
-          dylibbundler -od -b -cd -ns \
-            -x "$app/Contents/MacOS/rebellion-fighter" \
-            -d "$app/Contents/libs" \
-            -p @executable_path/../libs/ \
-            -s "$(brew --prefix)/lib"
-          # Ad-hoc signature: required on Apple Silicon after the paths were rewritten.
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep "$app"
-          ditto -c -k --keepParent "$app" "RebellionFighter-macOS-${{ matrix.arch }}.zip"
+        run: sh packaging/build_macos.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: RebellionFighter-macOS-${{ matrix.arch }}
-          path: RebellionFighter/RebellionFighter-macOS-${{ matrix.arch }}.zip
+          name: RebellionFighter-macOS
+          path: RebellionFighter/RebellionFighter-macOS.zip
 
   linux:
     runs-on: ubuntu-latest
