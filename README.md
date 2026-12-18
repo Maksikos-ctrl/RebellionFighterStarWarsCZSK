@@ -142,7 +142,3 @@ The game keeps `highscore.txt` and `save.txt` in the user's data folder (`SDL_Ge
 ## Audio
 
 All music, sound effects and voices are made from scratch by `tools/gen_audio.py` (additive synthesis plus espeak-ng with a radio filter), so they are original and safe to ship. To change them, edit the script and run `python3 tools/gen_audio.py` (needs numpy, scipy, ffmpeg and espeak-ng).
-
-## Legal
-
-This is a non-commercial fan project. Star Wars and related names are trademarks of Lucasfilm Ltd. / Disney; this project is not affiliated with them. Replace the ship images with your own art before publishing the game anywhere.
