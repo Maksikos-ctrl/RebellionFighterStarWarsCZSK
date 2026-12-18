@@ -37,6 +37,11 @@ void gameover_enter(App *app, int score);
 void gameover_update(App *app, Game *g, float dt);
 void gameover_render(App *app, Game *g);
 
+/* shop.c: the hangar between planets. */
+void shop_enter(App *app, Game *g);
+void shop_update(App *app, Game *g, float dt);
+void shop_render(App *app, Game *g);
+
 /* victory.c: the ending after the last boss of a war. */
 void victory_enter(App *app, const Game *g);
 void victory_update(App *app, float dt);

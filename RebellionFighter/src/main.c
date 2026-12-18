@@ -20,6 +20,8 @@
 #include "text.h"
 
 static Game game;
+/* The save format lists every upgrade: fails to compile if the counts differ. */
+typedef char upgrade_count_matches_save[(UPG_COUNT == SAVE_UPGRADES) ? 1 : -1];
 
 /* ------------------------------------------------------------ high score */
 
@@ -77,13 +79,19 @@ void app_set_state(App *app, GameState next)
         pilot_select_enter(app);
         break;
     case STATE_PLAY:
-        if (prev != STATE_PAUSE) {
+        if (prev != STATE_PAUSE && prev != STATE_SHOP) {
             starfield_init();
             int start_wave = app->resume ? app->save.wave : 1;
             game_reset(app, &game, &ERAS[app->era], &ERAS[app->era].pilots[app->pilot], start_wave);
             if (app->resume) {
                 game.score = app->save.score;
                 game.kills = app->save.kills;
+                game.credits = app->save.credits;
+                for (int i = 0; i < UPG_COUNT; i++)
+                    game.upg[i] = app->save.upg[i];
+                game_apply_upgrades(&game);
+                game.player.lives = game.player.max_hp;
+                game.player.shield_hits = game.upg[UPG_SHIELD];
             }
             app->resume = false;
         }
@@ -96,6 +104,9 @@ void app_set_state(App *app, GameState next)
         if (game.score > app->high_score)
             app->high_score = game.score;
         highscore_save(app->high_score);
+        break;
+    case STATE_SHOP:
+        shop_enter(app, &game);
         break;
     case STATE_GAMEOVER:
         audio_music(MUSIC_NONE);
@@ -147,6 +158,9 @@ static void update(App *app, float dt)
             app->save.wave = game.wave;
             app->save.score = game.score;
             app->save.kills = game.kills;
+            app->save.credits = game.credits;
+            for (int i = 0; i < UPG_COUNT; i++)
+                app->save.upg[i] = game.upg[i];
             save_write(&app->save);
             game.saved_toast = 2.5f;
         }
@@ -154,6 +168,8 @@ static void update(App *app, float dt)
             app_set_state(app, STATE_GAMEOVER);
         else if (game.victory && game.victory_time > 3.0f)
             app_set_state(app, STATE_VICTORY);
+        else if (game.want_shop)
+            app_set_state(app, STATE_SHOP);
         break;
     case STATE_PAUSE:
         pause_update(app, dt);
@@ -163,6 +179,9 @@ static void update(App *app, float dt)
         break;
     case STATE_VICTORY:
         victory_update(app, dt);
+        break;
+    case STATE_SHOP:
+        shop_update(app, &game, dt);
         break;
     default:
         break;
@@ -184,6 +203,7 @@ static void render(App *app)
     case STATE_PAUSE:    pause_render(app, &game); break;
     case STATE_GAMEOVER: gameover_render(app, &game); break;
     case STATE_VICTORY:  victory_render(app); break;
+    case STATE_SHOP:     shop_render(app, &game); break;
     default: break;
     }
 

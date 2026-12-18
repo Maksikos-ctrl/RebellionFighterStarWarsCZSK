@@ -54,12 +54,41 @@ void game_reset(App *app, Game *g, const Era *era, const Pilot *pilot, int start
     particles_clear();
     enter_location(app, g, location_for_wave(g->wave));
     g->checkpoint = true;
+    /* For testing: RF_CREDITS=5000 starts with money for the hangar. */
+    const char *cr = SDL_getenv("RF_CREDITS");
+    if (cr)
+        g->credits = SDL_atoi(cr);
     audio_play(era->vo_start);
 }
 
 void game_add_shake(Game *g, float amount)
 {
     g->shake = SDL_min(g->shake + amount, 28.0f);
+}
+
+void game_apply_upgrades(Game *g)
+{
+    Player *p = &g->player;
+    p->speed = g->pilot->speed * (1.0f + 0.08f * g->upg[UPG_ENGINES]);
+    p->max_hp = g->pilot->hull + 2 * g->upg[UPG_HULL];
+    if (p->lives > p->max_hp)
+        p->lives = p->max_hp;
+}
+
+static void recharge_shield(Game *g)
+{
+    if (g->player.shield_hits < g->upg[UPG_SHIELD])
+        g->player.shield_hits = g->upg[UPG_SHIELD];
+}
+
+static void advance_wave(Game *g);
+
+void game_leave_shop(Game *g)
+{
+    g->want_shop = false;
+    g->shop_timer = 0;
+    recharge_shield(g);
+    advance_wave(g);
 }
 
 bool game_finished(const Game *g)
@@ -129,8 +158,9 @@ static void advance_wave(Game *g)
 void game_hit_boss(Game *g, float damage, float x, float y)
 {
     if (boss_damage(g, damage, x, y)) {
-        int bonus = 5000 * ((g->wave - 1) / WAVES_PER_LOCATION + 1);
-        g->score += bonus;
+        int planet = (g->wave - 1) / WAVES_PER_LOCATION + 1;
+        g->score += 5000 * planet;
+        g->credits += 300 * planet;
         audio_play(VO_BOSS_DOWN);
     }
 }
@@ -144,6 +174,7 @@ static void kill_enemy(Game *g, Enemy *e)
 {
     e->active = false;
     g->score += enemy_score(e->type) * g->wave;
+    g->credits += enemy_score(e->type) / 10;
     g->kills++;
     g->wave_kills++;
     bool big = e->type == ENEMY_GUNNER || e->type == ENEMY_BOMBER;
@@ -199,7 +230,7 @@ static void collisions(Game *g)
                     particles_sparks(b->x, b->y, 255, 120, 80);
                     e->flash = 0.08f;
                     audio_play(SFX_HIT);
-                    e->hp -= (int)b->damage;
+                    e->hp -= b->damage;
                     if (b->homing)
                         particles_explosion(b->x, b->y, 0.4f);
                     if (e->hp <= 0)
@@ -278,7 +309,7 @@ void game_update(App *app, Game *g, float dt)
 
     g->spawn_timer -= edt;
     if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && !g->boss.active &&
-        g->player.alive && !g->victory) {
+        g->player.alive && !g->victory && g->shop_timer <= 0) {
         enemy_spawn(g);
         g->spawn_timer = spawn_interval(g->wave) * frand(0.7f, 1.3f);
     }
@@ -289,7 +320,12 @@ void game_update(App *app, Game *g, float dt)
         if (g->wave >= LOCATIONS_PER_ERA * WAVES_PER_LOCATION)
             win_campaign(g);   /* the last capital ship: the war is won */
         else
-            advance_wave(g);   /* capital ship destroyed: on to the next planet */
+            g->shop_timer = 2.5f;   /* capital ship destroyed: visit the hangar, then jump */
+    }
+    if (g->shop_timer > 0) {
+        g->shop_timer -= dt;
+        if (g->shop_timer <= 0)
+            g->want_shop = true;
     }
     if (g->victory) g->victory_time += dt;
     if (g->saved_toast > 0) g->saved_toast -= dt;
@@ -317,6 +353,8 @@ static void render_hud(App *app, const Game *g)
     text_draw_glow(r, app->assets.font_medium, buf, 20, 14, white, cyan, ALIGN_LEFT);
     snprintf(buf, sizeof buf, "HI %07d", SDL_max(app->high_score, g->score));
     text_draw(r, app->assets.font_small, buf, 22, 52, (SDL_Color){180, 180, 200, 255}, ALIGN_LEFT);
+    snprintf(buf, sizeof buf, "CREDITS %d", g->credits);
+    text_draw(r, app->assets.font_small, buf, 22, 76, (SDL_Color){120, 255, 160, 255}, ALIGN_LEFT);
 
     snprintf(buf, sizeof buf, "WAVE %d  -  %s", g->wave, g->era->locations[g->location].name);
     text_draw(r, app->assets.font_small, buf, SCREEN_W / 2, 18, gold, ALIGN_CENTER);

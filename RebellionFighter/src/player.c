@@ -58,7 +58,8 @@ void player_update(App *app, Game *g, float dt)
         }
         audio_play(SFX_LASER_PLAYER);
         p->gun ^= 1;
-        p->fire_cd = FIRE_COOLDOWN / (p->firepower * ability_fire_rate(g));
+        float rapid = 1.0f + 0.15f * g->upg[UPG_RAPID_FIRE];
+        p->fire_cd = FIRE_COOLDOWN / (p->firepower * rapid * ability_fire_rate(g));
     }
 
     /* Two engines leave a trail in the era's engine colour. */
