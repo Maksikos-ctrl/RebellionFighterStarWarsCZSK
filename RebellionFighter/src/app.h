@@ -93,6 +93,8 @@ typedef struct App {
     int high_score;
     int era;          /* index into ERAS */
     int pilot;        /* index into ERAS[era].pilots */
+    int pilot2;       /* player 2's pilot in co-op */
+    int players;      /* 1, or 2 for co-op */
     SaveData save;    /* checkpoint and won wars */
     bool resume;      /* next game starts from the checkpoint */
 } App;

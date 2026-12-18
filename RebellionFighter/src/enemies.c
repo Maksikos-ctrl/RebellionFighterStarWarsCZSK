@@ -134,14 +134,17 @@ static void fire(Game *g, Enemy *e, float vx, float vy, float size)
 
 static void fire_at_player(Game *g, Enemy *e, float speed, float spread_deg)
 {
-    float dx = g->player.x - e->x, dy = g->player.y - e->y;
+    const Player *p = game_nearest_player(g, e->x, e->y);
+    if (!p)
+        return;
+    float dx = p->x - e->x, dy = p->y - e->y;
     float a = SDL_atan2f(dy, dx) + frand(-spread_deg, spread_deg) * PI_F / 180.0f;
     fire(g, e, SDL_cosf(a) * speed, SDL_sinf(a) * speed, 1.15f);
 }
 
 void enemies_update(Game *g, float dt)
 {
-    bool can_shoot = g->player.alive;
+    bool can_shoot = game_any_alive(g);
     float shot_speed = 380 + 12 * (g->wave - 1);
 
     for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -155,9 +158,10 @@ void enemies_update(Game *g, float dt)
         bool shoot = can_shoot && on_screen && e->fire_timer <= 0;
 
         switch (e->type) {
-        case ENEMY_DIVER:
-            if (g->player.alive)
-                e->vx = approachf(e->vx, (g->player.x - e->x) * 0.6f, 1.5f, dt);
+        case ENEMY_DIVER: {
+            const Player *target = game_nearest_player(g, e->x, e->y);
+            if (target)
+                e->vx = approachf(e->vx, (target->x - e->x) * 0.6f, 1.5f, dt);
             e->x += e->vx * dt;
             e->y += e->vy * dt;
             if (can_shoot && !e->fired_once && e->y >= e->hold_y) {
@@ -166,6 +170,7 @@ void enemies_update(Game *g, float dt)
                 e->fired_once = true;
             }
             break;
+        }
 
         case ENEMY_WEAVER:
             e->y += e->vy * dt;

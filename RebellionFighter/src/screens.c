@@ -149,7 +149,7 @@ void intro_render(App *app)
 static int menu_sel;
 static float menu_t;
 
-typedef enum { ITEM_CONTINUE, ITEM_NEW, ITEM_QUIT } MenuItem;
+typedef enum { ITEM_CONTINUE, ITEM_NEW, ITEM_COOP, ITEM_QUIT } MenuItem;
 
 /* "CONTINUE" only shows up when there is a checkpoint. */
 static int menu_items(const App *app, MenuItem *out)
@@ -158,6 +158,7 @@ static int menu_items(const App *app, MenuItem *out)
     if (app->save.has_checkpoint)
         out[n++] = ITEM_CONTINUE;
     out[n++] = ITEM_NEW;
+    out[n++] = ITEM_COOP;
     out[n++] = ITEM_QUIT;
     return n;
 }
@@ -183,7 +184,7 @@ void menu_update(App *app, float dt)
     particles_engine(sx + 11, sy + 40, 0, 0, engine);
     particles_update(dt);
 
-    MenuItem items[3];
+    MenuItem items[4];
     int n = menu_items(app, items);
     if (menu_sel >= n)
         menu_sel = 0;
@@ -202,11 +203,15 @@ void menu_update(App *app, float dt)
             audio_play(SFX_WHOOSH);
             app->era = app->save.era;
             app->pilot = app->save.pilot;
+            app->pilot2 = app->save.pilot2;
+            app->players = app->save.players;
             app->resume = true;
             app_set_state(app, STATE_PLAY);
             break;
         case ITEM_NEW:
+        case ITEM_COOP:
             audio_play(SFX_WHOOSH);
+            app->players = items[menu_sel] == ITEM_COOP ? 2 : 1;
             app_set_state(app, STATE_ERA_SELECT);
             break;
         case ITEM_QUIT:
@@ -230,12 +235,12 @@ void menu_render(App *app)
     text_draw(r, app->assets.font_small, "a space shooter in C + SDL2", SCREEN_W / 2, 200, GREY,
               ALIGN_CENTER);
 
-    static const char *NAMES[] = {"CONTINUE", "NEW CAMPAIGN", "QUIT"};
-    MenuItem ids[3];
+    static const char *NAMES[] = {"CONTINUE", "NEW CAMPAIGN", "CO-OP CAMPAIGN (2 PLAYERS)", "QUIT"};
+    MenuItem ids[4];
     int n = menu_items(app, ids);
     for (int i = 0; i < n; i++) {
         const char *item = NAMES[ids[i]];
-        int y = 270 + i * 56;
+        int y = 262 + i * 50;
         if (i == menu_sel) {
             char buf[64];
             snprintf(buf, sizeof buf, "> %s <", item);
@@ -246,13 +251,18 @@ void menu_render(App *app)
         }
     }
 
-    int y = 270 + n * 56 + 4;
+    int y = 262 + n * 50 + 6;
     if (app->save.has_checkpoint) {
         /* What CONTINUE will load. */
         const SaveData *s = &app->save;
         const Era *e = &ERAS[s->era];
         char cp[160];
-        snprintf(cp, sizeof cp, "Saved: %s  -  %s  -  %s, wave %d", e->title, e->pilots[s->pilot].name,
+        char who[80];
+        if (s->players > 1)
+            snprintf(who, sizeof who, "%s & %s", e->pilots[s->pilot].name, e->pilots[s->pilot2].name);
+        else
+            snprintf(who, sizeof who, "%s", e->pilots[s->pilot].name);
+        snprintf(cp, sizeof cp, "Saved: %s  -  %s  -  %s, wave %d", e->title, who,
                  e->locations[((s->wave - 1) / WAVES_PER_LOCATION) % LOCATIONS_PER_ERA].name, s->wave);
         text_draw(r, app->assets.font_small, cp, SCREEN_W / 2, y, GREY, ALIGN_CENTER);
         y += 32;
@@ -406,12 +416,23 @@ void era_select_render(App *app)
 /* ----------------------------------------------------------- pilot select */
 
 static float pilot_t;
+static int pilot_stage;   /* 0: player 1 picks, 1: player 2 picks (co-op) */
 
 void pilot_select_enter(App *app)
 {
     pilot_t = 0;
+    pilot_stage = 0;
     if (app->pilot < 0 || app->pilot >= PILOTS_PER_ERA)
         app->pilot = 0;
+}
+
+/* Moves a choice left or right; player 2 skips the pilot player 1 took. */
+static int step_pilot(const App *app, int cur, int dir)
+{
+    int n = (cur + dir + PILOTS_PER_ERA) % PILOTS_PER_ERA;
+    if (pilot_stage == 1 && n == app->pilot)
+        n = (n + dir + PILOTS_PER_ERA) % PILOTS_PER_ERA;
+    return n;
 }
 
 void pilot_select_update(App *app, float dt)
@@ -420,20 +441,31 @@ void pilot_select_update(App *app, float dt)
     pilot_t += dt;
     starfield_update(dt, 1.0f);
     particles_update(dt);
+    int *cur = pilot_stage == 0 ? &app->pilot : &app->pilot2;
     if (input_pressed(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A)) {
-        app->pilot = (app->pilot + PILOTS_PER_ERA - 1) % PILOTS_PER_ERA;
+        *cur = step_pilot(app, *cur, -1);
         audio_play(SFX_MENU_MOVE);
     }
     if (input_pressed(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D)) {
-        app->pilot = (app->pilot + 1) % PILOTS_PER_ERA;
+        *cur = step_pilot(app, *cur, 1);
         audio_play(SFX_MENU_MOVE);
     }
     if (input_pressed(in, SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE)) {
         audio_play(SFX_MENU_SELECT);
-        audio_play(SFX_WHOOSH);
-        app_set_state(app, STATE_PLAY);
+        if (app->players > 1 && pilot_stage == 0) {
+            /* Now player 2 picks a different pilot. */
+            pilot_stage = 1;
+            if (app->pilot2 == app->pilot || app->pilot2 < 0 || app->pilot2 >= PILOTS_PER_ERA)
+                app->pilot2 = (app->pilot + 1) % PILOTS_PER_ERA;
+        } else {
+            audio_play(SFX_WHOOSH);
+            app_set_state(app, STATE_PLAY);
+        }
     } else if (input_pressed(in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE)) {
-        app_set_state(app, STATE_ERA_SELECT);
+        if (pilot_stage == 1)
+            pilot_stage = 0;
+        else
+            app_set_state(app, STATE_ERA_SELECT);
     }
 }
 
@@ -524,15 +556,28 @@ void pilot_select_render(App *app)
     SDL_Renderer *r = app->renderer;
     const Era *era = &ERAS[app->era];
     starfield_render(app, 0, 0);
-    text_draw_glow(r, app->assets.font_medium, "CHOOSE YOUR PILOT", SCREEN_W / 2, 36, WHITE,
-                   (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
+    const char *title = app->players == 1 ? "CHOOSE YOUR PILOT"
+                        : pilot_stage == 0 ? "PLAYER 1 - CHOOSE YOUR PILOT"
+                                           : "PLAYER 2 - CHOOSE YOUR PILOT";
+    SDL_Color glow = pilot_stage ? (SDL_Color){255, 150, 60, 255} : (SDL_Color){80, 200, 255, 255};
+    text_draw_glow(r, app->assets.font_medium, title, SCREEN_W / 2, 36, WHITE, glow, ALIGN_CENTER);
     text_draw(r, app->assets.font_small, era->title, SCREEN_W / 2, 80, GOLD, ALIGN_CENTER);
     int total = PILOTS_PER_ERA * CARD_W + (PILOTS_PER_ERA - 1) * CARD_GAP;
-    for (int i = 0; i < PILOTS_PER_ERA; i++)
-        draw_pilot_card(app, era, i, (SCREEN_W - total) / 2 + i * (CARD_W + CARD_GAP),
-                        i == app->pilot);
+    int cur = pilot_stage == 0 ? app->pilot : app->pilot2;
+    for (int i = 0; i < PILOTS_PER_ERA; i++) {
+        int x = (SCREEN_W - total) / 2 + i * (CARD_W + CARD_GAP);
+        draw_pilot_card(app, era, i, x, i == cur);
+        if (pilot_stage == 1 && i == app->pilot)
+            text_draw_glow(r, app->assets.font_medium, "P1", x + 30, 130, WHITE,
+                           (SDL_Color){80, 200, 255, 255}, ALIGN_LEFT);
+    }
     text_draw(r, app->assets.font_small, "Left/Right - choose     Enter - launch     Esc - back",
               SCREEN_W / 2, SCREEN_H - 50, GREY, ALIGN_CENTER);
+    if (app->players > 1)
+        text_draw(r, app->assets.font_small,
+                  "P1: WASD, Space fire, Left Shift ability     P2: arrows, Right Ctrl or Enter fire, "
+                  "Right Shift ability     Gamepads work too",
+                  SCREEN_W / 2, SCREEN_H - 24, (SDL_Color){120, 200, 255, 255}, ALIGN_CENTER);
 }
 
 /* ------------------------------------------------------------------ pause */

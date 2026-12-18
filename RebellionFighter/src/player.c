@@ -3,37 +3,104 @@
 #include "particles.h"
 #include "util.h"
 #include "audio.h"
+#include "text.h"
 
 #define PLAYER_SPEED 520.0f
 #define PLAYER_W 96
 #define PLAYER_H 90
 #define FIRE_COOLDOWN 0.14f
 
-void player_reset(Player *p, const Pilot *pilot)
+void player_reset(Player *p, const Pilot *pilot, int id, int count)
 {
     *p = (Player){0};
+    p->id = id;
+    p->pilot = pilot;
     p->max_hp = pilot->hull;
     p->speed = pilot->speed;
     p->firepower = pilot->firepower;
-    p->x = SCREEN_W / 2.0f;
+    p->x = SCREEN_W / 2.0f + (count > 1 ? (id ? 130.0f : -130.0f) : 0.0f);
     p->y = SCREEN_H - 110.0f;
     p->lives = p->max_hp;
     p->alive = true;
     p->invuln = 1.5f;
 }
 
-void player_update(App *app, Game *g, float dt)
+/* Which pad belongs to this player: in co-op with one pad it goes to player 2,
+ * so player 1 keeps the keyboard. */
+static const PadState *player_pad(const Input *in, const Game *g, int id)
 {
-    Player *p = &g->player;
+    int pads = input_gamepad_count();
+    int k = -1;
+    if (g->player_count == 1)
+        k = id == 0 && pads > 0 ? 0 : -1;
+    else if (pads >= 2)
+        k = id;
+    else if (pads == 1)
+        k = id == 1 ? 0 : -1;
+    return k >= 0 ? &in->pads[k] : NULL;
+}
+
+static bool key(const Input *in, SDL_Scancode a, SDL_Scancode b)
+{
+    return in->down[a] || (b != SDL_SCANCODE_UNKNOWN && in->down[b]);
+}
+
+static bool key_pressed(const Input *in, SDL_Scancode a, SDL_Scancode b)
+{
+    return in->pressed[a] || (b != SDL_SCANCODE_UNKNOWN && in->pressed[b]);
+}
+
+/* Keyboard layout: alone, arrows or WASD + Space + Shift. In co-op player 1 has
+ * WASD + Space + Left Shift, player 2 has arrows + Right Ctrl or Enter + Right Shift. */
+void player_controls(const App *app, const Game *g, const Player *p, Controls *c)
+{
+    const Input *in = &app->input;
+    bool l, r, u, d;
+    *c = (Controls){0};
+    if (g->player_count == 1) {
+        l = key(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A);
+        r = key(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D);
+        u = key(in, SDL_SCANCODE_UP, SDL_SCANCODE_W);
+        d = key(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S);
+        c->fire = key(in, SDL_SCANCODE_SPACE, SDL_SCANCODE_J);
+        c->ability = key_pressed(in, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT) ||
+                     key_pressed(in, SDL_SCANCODE_K, SDL_SCANCODE_E);
+    } else if (p->id == 0) {
+        l = key(in, SDL_SCANCODE_A, SDL_SCANCODE_UNKNOWN);
+        r = key(in, SDL_SCANCODE_D, SDL_SCANCODE_UNKNOWN);
+        u = key(in, SDL_SCANCODE_W, SDL_SCANCODE_UNKNOWN);
+        d = key(in, SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN);
+        c->fire = key(in, SDL_SCANCODE_SPACE, SDL_SCANCODE_F);
+        c->ability = key_pressed(in, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_E);
+    } else {
+        l = key(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_UNKNOWN);
+        r = key(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UNKNOWN);
+        u = key(in, SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN);
+        d = key(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_UNKNOWN);
+        c->fire = key(in, SDL_SCANCODE_RCTRL, SDL_SCANCODE_RETURN) ||
+                  key(in, SDL_SCANCODE_KP_0, SDL_SCANCODE_KP_ENTER);
+        c->ability = key_pressed(in, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_KP_PERIOD);
+    }
+    c->dx = (float)r - (float)l;
+    c->dy = (float)d - (float)u;
+
+    const PadState *pad = player_pad(in, g, p->id);
+    if (pad && pad->connected) {
+        if (pad->x) c->dx = pad->x;
+        if (pad->y) c->dy = pad->y;
+        c->fire |= pad->fire;
+        c->ability |= pad->ability_pressed;
+    }
+}
+
+void player_update(App *app, Game *g, Player *p, float dt)
+{
     if (!p->alive)
         return;
-    const Input *in = &app->input;
+    Controls c;
+    player_controls(app, g, p, &c);
 
-    float tx = 0, ty = 0;
-    if (input_down(in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A)) tx -= 1;
-    if (input_down(in, SDL_SCANCODE_RIGHT, SDL_SCANCODE_D)) tx += 1;
-    if (input_down(in, SDL_SCANCODE_UP, SDL_SCANCODE_W)) ty -= 1;
-    if (input_down(in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S)) ty += 1;
+    float tx = c.dx, ty = c.dy;
     if (tx && ty) { tx *= 0.7071f; ty *= 0.7071f; }
 
     /* Smooth acceleration feels like a ship with mass instead of an instant cursor. */
@@ -47,7 +114,7 @@ void player_update(App *app, Game *g, float dt)
     if (p->invuln > 0) p->invuln -= dt;
     if (p->fire_cd > 0) p->fire_cd -= dt;
 
-    if (input_down(in, SDL_SCANCODE_SPACE, SDL_SCANCODE_J) && p->fire_cd <= 0 && g->jump <= 0) {
+    if (c.fire && p->fire_cd <= 0 && g->jump <= 0) {
         float side = p->gun ? 1.0f : -1.0f;
         float wing = PLAYER_W * 0.46f * (1.0f - 0.3f * SDL_fabsf(p->bank));
         bullet_fire(g, p->x + side * wing, p->y - 10, 0, -950, 1.0f, true);
@@ -59,7 +126,7 @@ void player_update(App *app, Game *g, float dt)
         audio_play(SFX_LASER_PLAYER);
         p->gun ^= 1;
         float rapid = 1.0f + 0.15f * g->upg[UPG_RAPID_FIRE];
-        p->fire_cd = FIRE_COOLDOWN / (p->firepower * rapid * ability_fire_rate(g));
+        p->fire_cd = FIRE_COOLDOWN / (p->firepower * rapid * ability_fire_rate(p));
     }
 
     /* Two engines leave a trail in the era's engine colour. */
@@ -94,9 +161,8 @@ void player_draw_ship(App *app, SDL_Texture *t, SDL_Color engine, float x, float
     SDL_SetTextureAlphaMod(t, 255);
 }
 
-void player_render(App *app, const Game *g, float ox, float oy)
+void player_render(App *app, const Game *g, const Player *p, float ox, float oy)
 {
-    const Player *p = &g->player;
     if (!p->alive)
         return;
     /* Blink while invulnerable. */
@@ -104,4 +170,10 @@ void player_render(App *app, const Game *g, float ox, float oy)
         return;
     player_draw_ship(app, app->assets.ships[g->era->player_ship], g->era->engine,
                      p->x + ox, p->y + oy, p->bank, 1.0f, 255);
+    if (g->player_count > 1) {
+        /* Tag the ships so the two players can tell them apart. */
+        SDL_Color col = p->id ? (SDL_Color){255, 170, 70, 255} : (SDL_Color){90, 200, 255, 255};
+        text_draw(app->renderer, app->assets.font_small, p->id ? "P2" : "P1", (int)(p->x + ox),
+                  (int)(p->y + oy + 46), col, ALIGN_CENTER);
+    }
 }

@@ -19,6 +19,7 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 - Three wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada), **Age of the Empire** (rebel fighter vs. imperial squadrons) and **The Old Republic** (Jedi starfighter vs. Sith fleet), each with its own ships, laser colours, music and boss
 - Nine original pilots, three per war, each with a portrait, their own speed, firepower and hull, and a special ability on Shift: homing missile volley, Force push shockwave, overdrive (triple fire rate), Force focus (enemies slow down) or two wingmen that fly with you
 - A full campaign per war: three planets, nine waves and a boss on every planet. Destroy the last capital ship to win and see the ending: the fleet celebrates with fireworks, jumps home in formation, an epilogue crawl tells what happened next and your pilot gets a medal (with its own victory march)
+- Two-player co-op on one computer: each player picks a pilot, shares score, credits and upgrades; a pilot who is shot down rejoins at the next planet
 - A hangar between planets: spend credits earned from kills and bosses on rapid fire, laser power, a shield generator, hull plating, engines, a faster ability recharge or hull repair (three levels each, kept in the save)
 - Autosave at the start of every planet: **Continue** in the main menu picks up where you left off, and after a game over Enter retries from the current planet. Won wars are marked on the war selection screen
 - A capital-ship boss at the end of every planet (droid carrier, imperial dreadnought, Sith warship) with three attack phases, escorts and a chain-explosion death
@@ -48,6 +49,8 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 | Sound on/off | M | |
 | Show FPS | F1 | |
 | Fullscreen | F11 | |
+
+In **co-op** player 1 flies with WASD, fires with Space and uses the ability with Left Shift; player 2 uses the arrows, Right Ctrl or Enter (or Numpad 0) to fire and Right Shift to use the ability. With two gamepads each player gets one; with one gamepad it goes to player 2 and player 1 keeps the keyboard.
 
 Any controller SDL knows (Xbox, PlayStation, Switch Pro and most others) works, including plugging it in while the game runs. It rumbles when you take a hit and when a capital ship goes down. `make test` checks the gamepad mapping with a virtual controller.
 

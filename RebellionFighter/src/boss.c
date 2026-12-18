@@ -127,7 +127,7 @@ void boss_update(Game *g, float dt)
 
     float frac = b->hp / b->max_hp;
     b->phase = frac > 0.66f ? 0 : frac > 0.33f ? 1 : 2;
-    bool can_shoot = g->player.alive && b->y > b->target_y - 40;
+    bool can_shoot = game_any_alive(g) && b->y > b->target_y - 40;
     float bottom = b->y + boss_h(g) * 0.35f;
 
     /* Damage smoke once the hull is below half. */
@@ -148,7 +148,10 @@ void boss_update(Game *g, float dt)
     if (b->fire_timer <= 0) {
         for (int side = -1; side <= 1; side += 2) {
             float gx = b->x + side * g->era->boss_width * g->era->boss_gun_x;
-            float a = SDL_atan2f(g->player.y - bottom, g->player.x - gx) + frand(-0.05f, 0.05f);
+            const Player *t = game_nearest_player(g, gx, bottom);
+            if (!t)
+                break;
+            float a = SDL_atan2f(t->y - bottom, t->x - gx) + frand(-0.05f, 0.05f);
             shoot(g, gx, bottom, a, 400, 1.15f);
         }
         audio_play(SFX_LASER_ENEMY);

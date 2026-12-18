@@ -24,7 +24,8 @@ typedef struct {
 
 static struct {
     const Era *era;
-    const Pilot *pilot;
+    const Pilot *pilots[MAX_PLAYERS];
+    int pilot_count;
     int score, kills, wave;
     bool new_record;
     float t;
@@ -51,14 +52,16 @@ void victory_enter(App *app, const Game *g)
     victory_free();
     SDL_memset(&V, 0, sizeof V);
     V.era = g->era;
-    V.pilot = g->pilot;
+    V.pilot_count = g->player_count;
+    for (int i = 0; i < g->player_count; i++)
+        V.pilots[i] = g->players[i].pilot;
     V.score = g->score;
     V.kills = g->kills;
     V.wave = g->wave;
     V.new_record = g->score > app->high_score;
     V.medal_t = -1;
-    V.px = g->player.x;
-    V.py = g->player.y;
+    V.px = g->players[0].x;
+    V.py = g->players[0].y;
     V.crawl = crawl_make(app, V.era->epilogue, &V.crawl_h);
     audio_music(MUSIC_VICTORY);
     audio_play(VO_VICTORY);
@@ -308,25 +311,32 @@ static void render_medal_screen(App *app)
                    (SDL_Color){255, 140, 0, al}, ALIGN_CENTER);
     text_draw(r, app->assets.font_small, V.era->title, SCREEN_W / 2, 125, grey, ALIGN_CENTER);
 
-    /* Portrait in a gold frame on the left, the medal on the right. */
-    int fx = SCREEN_W / 2 - 300, fy = 190;
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(r, 255, 210, 80, al);
-    for (int k = 0; k < 4; k++) {
-        SDL_Rect fr = {fx - 8 - k, fy - 8 - k, 176 + 2 * k, 216 + 2 * k};
-        SDL_RenderDrawRect(r, &fr);
+    /* Portraits in gold frames on the left, the medal on the right. */
+    for (int i = 0; i < V.pilot_count; i++) {
+        int fx = SCREEN_W / 2 - (V.pilot_count > 1 ? 400 : 300) + i * 200, fy = 190;
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, 255, 210, 80, al);
+        for (int k = 0; k < 4; k++) {
+            SDL_Rect fr = {fx - 8 - k, fy - 8 - k, 176 + 2 * k, 216 + 2 * k};
+            SDL_RenderDrawRect(r, &fr);
+        }
+        SDL_Texture *por = app->assets.portraits[V.pilots[i]->portrait];
+        SDL_SetTextureAlphaMod(por, al);
+        SDL_Rect pd = {fx, fy, 160, 200};
+        SDL_RenderCopy(r, por, NULL, &pd);
+        SDL_SetTextureAlphaMod(por, 255);
     }
-    SDL_Texture *por = app->assets.portraits[V.pilot->portrait];
-    SDL_SetTextureAlphaMod(por, al);
-    SDL_Rect pd = {fx, fy, 160, 200};
-    SDL_RenderCopy(r, por, NULL, &pd);
-    SDL_SetTextureAlphaMod(por, 255);
 
     float drop = (1.0f - clampf(V.medal_t * 1.2f, 0, 1));
     float swing = SDL_sinf(V.medal_t * 2.5f) * SDL_expf(-V.medal_t * 0.5f);
     draw_medal(app, SCREEN_W / 2 + 230, 330 - drop * 300, 60, swing);
 
-    text_draw_glow(r, app->assets.font_medium, V.pilot->name, SCREEN_W / 2, 440, gold,
+    char names[96];
+    if (V.pilot_count > 1)
+        snprintf(names, sizeof names, "%s  &  %s", V.pilots[0]->name, V.pilots[1]->name);
+    else
+        snprintf(names, sizeof names, "%s", V.pilots[0]->name);
+    text_draw_glow(r, app->assets.font_medium, names, SCREEN_W / 2, 440, gold,
                    (SDL_Color){255, 140, 0, al}, ALIGN_CENTER);
     text_draw(r, app->assets.font_medium, V.era->hero_title, SCREEN_W / 2, 485, text, ALIGN_CENTER);
 

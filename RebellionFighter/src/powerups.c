@@ -30,7 +30,10 @@ void powerup_maybe_drop(Game *g, float x, float y, bool big_enemy)
     else if (roll < 70) type = POWER_DOUBLE;
     else type = POWER_REPAIR;
     /* No point dropping a repair kit when the hull is fine. */
-    if (type == POWER_REPAIR && g->player.lives >= g->player.max_hp)
+    bool hurt = false;
+    for (int i = 0; i < g->player_count; i++)
+        hurt |= g->players[i].alive && g->players[i].lives < g->players[i].max_hp;
+    if (type == POWER_REPAIR && !hurt)
         type = rand() % 2 ? POWER_SHIELD : POWER_DOUBLE;
 
     for (int i = 0; i < MAX_POWERUPS; i++) {
@@ -42,9 +45,8 @@ void powerup_maybe_drop(Game *g, float x, float y, bool big_enemy)
     }
 }
 
-static void apply(Game *g, PowerType type)
+static void apply(Player *pl, PowerType type)
 {
-    Player *pl = &g->player;
     switch (type) {
     case POWER_SHIELD:
         pl->shield_hits = 3;
@@ -58,8 +60,8 @@ static void apply(Game *g, PowerType type)
     default:
         break;
     }
-    g->popup = INFO[type].popup;
-    g->popup_time = 1.4f;
+    pl->popup = INFO[type].popup;
+    pl->popup_time = 1.4f;
     SDL_Color c = INFO[type].color;
     particles_sparks(pl->x, pl->y, c.r, c.g, c.b);
     audio_play(SFX_POWERUP);
@@ -67,11 +69,13 @@ static void apply(Game *g, PowerType type)
 
 void powerups_update(Game *g, float dt)
 {
-    Player *pl = &g->player;
-    if (pl->double_time > 0)
-        pl->double_time -= dt;
-    if (g->popup_time > 0)
-        g->popup_time -= dt;
+    for (int i = 0; i < g->player_count; i++) {
+        Player *pl = &g->players[i];
+        if (pl->double_time > 0)
+            pl->double_time -= dt;
+        if (pl->popup_time > 0)
+            pl->popup_time -= dt;
+    }
 
     for (int i = 0; i < MAX_POWERUPS; i++) {
         PowerUp *p = &g->powerups[i];
@@ -80,11 +84,15 @@ void powerups_update(Game *g, float dt)
         p->t += dt;
         p->y += 110 * dt;
         p->x += SDL_sinf(p->t * 3) * 40 * dt;
-        float dx = p->x - pl->x, dy = p->y - pl->y;
-        if (pl->alive && dx * dx + dy * dy < PICKUP_RADIUS * PICKUP_RADIUS) {
-            p->active = false;
-            apply(g, p->type);
-        } else if (p->y > SCREEN_H + 40) {
+        for (int k = 0; k < g->player_count && p->active; k++) {
+            Player *pl = &g->players[k];
+            float dx = p->x - pl->x, dy = p->y - pl->y;
+            if (pl->alive && dx * dx + dy * dy < PICKUP_RADIUS * PICKUP_RADIUS) {
+                p->active = false;
+                apply(pl, p->type);
+            }
+        }
+        if (p->active && p->y > SCREEN_H + 40) {
             p->active = false;
         }
     }
@@ -128,17 +136,19 @@ void powerups_render(App *app, const Game *g, float ox, float oy)
                   (SDL_Color){255, 255, 255, 255}, ALIGN_CENTER);
     }
 
-    if (g->popup_time > 0 && g->player.alive) {
-        Uint8 a = (Uint8)(clampf(g->popup_time, 0, 1) * 255);
-        float rise = (1.4f - g->popup_time) * 40;
-        text_draw(r, app->assets.font_small, g->popup, (int)(g->player.x + ox),
-                  (int)(g->player.y - 80 - rise + oy), (SDL_Color){255, 255, 255, a}, ALIGN_CENTER);
+    for (int i = 0; i < g->player_count; i++) {
+        const Player *pl = &g->players[i];
+        if (pl->popup_time <= 0 || !pl->alive)
+            continue;
+        Uint8 a = (Uint8)(clampf(pl->popup_time, 0, 1) * 255);
+        float rise = (1.4f - pl->popup_time) * 40;
+        text_draw(r, app->assets.font_small, pl->popup, (int)(pl->x + ox),
+                  (int)(pl->y - 80 - rise + oy), (SDL_Color){255, 255, 255, a}, ALIGN_CENTER);
     }
 }
 
-void player_render_shield(App *app, const Game *g, float ox, float oy)
+void player_render_shield(App *app, const Player *p, float ox, float oy)
 {
-    const Player *p = &g->player;
     if (!p->alive || p->shield_hits <= 0)
         return;
     SDL_Texture *glow = app->assets.glow;

@@ -52,10 +52,19 @@ static int cost_of(const Game *g, int row)
     return 0;
 }
 
+/* Repair fixes every ship, so it's worth buying if anyone is damaged. */
+static bool needs_repair(const Game *g)
+{
+    for (int i = 0; i < g->player_count; i++)
+        if (g->players[i].alive && g->players[i].lives < g->players[i].max_hp)
+            return true;
+    return false;
+}
+
 static bool can_buy(const Game *g, int row)
 {
     if (row == ROW_REPAIR)
-        return g->player.lives < g->player.max_hp && g->credits >= REPAIR_COST;
+        return needs_repair(g) && g->credits >= REPAIR_COST;
     if (row < UPG_COUNT)
         return g->upg[row] < UPGRADE_MAX && g->credits >= cost_of(g, row);
     return false;
@@ -70,12 +79,15 @@ static void buy(Game *g, int row)
     }
     g->credits -= cost_of(g, row);
     if (row == ROW_REPAIR) {
-        g->player.lives = g->player.max_hp;
+        for (int i = 0; i < g->player_count; i++)
+            if (g->players[i].alive)
+                g->players[i].lives = g->players[i].max_hp;
     } else {
         g->upg[row]++;
         game_apply_upgrades(g);
         if (row == UPG_HULL)
-            g->player.lives += 2;   /* the new plating comes ready */
+            for (int i = 0; i < g->player_count; i++)
+                g->players[i].lives += 2;   /* the new plating comes ready */
     }
     buy_flash = 0.4f;
     audio_play(SFX_POWERUP);
@@ -176,7 +188,7 @@ void shop_render(App *app, Game *g)
         text_draw(r, app->assets.font_small, desc, x0 + 16, y + 26, grey, ALIGN_LEFT);
 
         bool maxed = row < UPG_COUNT && g->upg[row] >= UPGRADE_MAX;
-        bool full = row == ROW_REPAIR && g->player.lives >= g->player.max_hp;
+        bool full = row == ROW_REPAIR && !needs_repair(g);
         if (row < UPG_COUNT)
             draw_pips(r, x0 + w - 250, y + 18, g->upg[row], s);
         if (maxed)
@@ -202,19 +214,29 @@ void shop_render(App *app, Game *g)
     player_draw_ship(app, app->assets.ships[g->era->player_ship], g->era->engine, px,
                      310 + SDL_sinf(shop_t * 1.8f) * 8, SDL_sinf(shop_t * 0.8f) * 0.4f, 2.0f, 255);
 
-    text_draw(r, app->assets.font_small, g->pilot->name, px, 450, gold, ALIGN_CENTER);
-    int hearts = g->player.max_hp / 2;
-    for (int i = 0; i < hearts; i++) {
-        int left = g->player.lives - 2 * i;
-        SDL_Texture *t = left == 1 ? app->assets.heart_half : app->assets.heart;
-        SDL_SetTextureAlphaMod(t, left > 0 ? 255 : 50);
-        SDL_Rect dst = {px - hearts * 15 + i * 30, 484, 26, 26};
-        SDL_RenderCopy(r, t, NULL, &dst);
-        SDL_SetTextureAlphaMod(t, 255);
+    int ty = 450;
+    for (int k = 0; k < g->player_count; k++) {
+        const Player *pl = &g->players[k];
+        char name[64];
+        if (g->player_count > 1)
+            snprintf(name, sizeof name, "P%d  %s", k + 1, pl->pilot->name);
+        else
+            snprintf(name, sizeof name, "%s", pl->pilot->name);
+        text_draw(r, app->assets.font_small, name, px, ty, gold, ALIGN_CENTER);
+        int hearts = pl->max_hp / 2;
+        for (int i = 0; i < hearts; i++) {
+            int left = pl->alive ? pl->lives - 2 * i : 0;
+            SDL_Texture *t = left == 1 ? app->assets.heart_half : app->assets.heart;
+            SDL_SetTextureAlphaMod(t, left > 0 ? 255 : 50);
+            SDL_Rect dst = {px - hearts * 15 + i * 30, ty + 30, 26, 26};
+            SDL_RenderCopy(r, t, NULL, &dst);
+            SDL_SetTextureAlphaMod(t, 255);
+        }
+        ty += 66;
     }
     if (g->upg[UPG_SHIELD] > 0) {
         snprintf(buf, sizeof buf, "SHIELD %d HITS EACH PLANET", g->upg[UPG_SHIELD]);
-        text_draw(r, app->assets.font_small, buf, px, 524, (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
+        text_draw(r, app->assets.font_small, buf, px, ty + 4, (SDL_Color){80, 200, 255, 255}, ALIGN_CENTER);
     }
 
     text_draw(r, app->assets.font_small, "Up/Down - choose     Enter - buy     Esc - launch",

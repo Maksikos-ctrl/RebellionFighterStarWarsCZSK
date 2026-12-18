@@ -45,6 +45,7 @@ int main(void)
     pump();
     CHECK(input_down(&in, SDL_SCANCODE_SPACE, SDL_SCANCODE_UNKNOWN));
     CHECK(input_pressed(&in, SDL_SCANCODE_SPACE, SDL_SCANCODE_UNKNOWN));
+    CHECK(in.pads[0].connected && in.pads[0].fire);   /* per-pad state for co-op */
     input_clear_pressed(&in);
     pump();
     CHECK(!input_pressed(&in, SDL_SCANCODE_SPACE, SDL_SCANCODE_UNKNOWN));  /* held: no new press */
@@ -56,6 +57,7 @@ int main(void)
     pump();
     CHECK(input_down(&in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A));
     CHECK(input_pressed(&in, SDL_SCANCODE_LEFT, SDL_SCANCODE_A));
+    CHECK(in.pads[0].x < -0.5f);
     input_clear_pressed(&in);
     SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_LEFTX, -13000);   /* inside hysteresis: stays */
     pump();
@@ -70,6 +72,7 @@ int main(void)
     SDL_JoystickSetVirtualButton(j, SDL_CONTROLLER_BUTTON_DPAD_DOWN, 1);
     pump();
     CHECK(input_pressed(&in, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT));
+    CHECK(in.pads[0].ability_pressed && in.pads[0].y > 0.5f);
     CHECK(input_pressed(&in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_BACKSPACE));
     CHECK(input_pressed(&in, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P));
     CHECK(input_pressed(&in, SDL_SCANCODE_DOWN, SDL_SCANCODE_S));
