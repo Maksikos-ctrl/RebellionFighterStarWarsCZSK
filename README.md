@@ -12,6 +12,8 @@ A 2D space shooter written in C with SDL2: fly a rebel fighter, shoot down waves
 
 ![Screenshots: the ending after the last boss](RebellionFighter/docs/screenshots_victory.png)
 
+![Screenshot: the hangar between planets](RebellionFighter/docs/screenshot_hangar.png)
+
 ## Features
 
 - Three wars to choose from: **The Clone Wars** (Republic starfighter vs. droid armada), **Age of the Empire** (rebel fighter vs. imperial squadrons) and **The Old Republic** (Jedi starfighter vs. Sith fleet), each with its own ships, laser colours, music and boss
