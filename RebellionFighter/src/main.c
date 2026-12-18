@@ -79,8 +79,23 @@ void app_set_state(App *app, GameState next)
     case STATE_PLAY:
         if (prev != STATE_PAUSE) {
             starfield_init();
-            game_reset(app, &game, &ERAS[app->era], &ERAS[app->era].pilots[app->pilot]);
+            int start_wave = app->resume ? app->save.wave : 1;
+            game_reset(app, &game, &ERAS[app->era], &ERAS[app->era].pilots[app->pilot], start_wave);
+            if (app->resume) {
+                game.score = app->save.score;
+                game.kills = app->save.kills;
+            }
+            app->resume = false;
         }
+        break;
+    case STATE_VICTORY:
+        victory_enter(app, &game);
+        app->save.won |= 1u << app->era;
+        app->save.has_checkpoint = false;   /* the war is over: next time starts fresh */
+        save_write(&app->save);
+        if (game.score > app->high_score)
+            app->high_score = game.score;
+        highscore_save(app->high_score);
         break;
     case STATE_GAMEOVER:
         audio_music(MUSIC_NONE);
@@ -123,14 +138,31 @@ static void update(App *app, float dt)
             break;
         }
         game_update(app, &game, dt);
+        if (game.checkpoint) {
+            /* Autosave at the start of every planet. */
+            game.checkpoint = false;
+            app->save.has_checkpoint = true;
+            app->save.era = app->era;
+            app->save.pilot = app->pilot;
+            app->save.wave = game.wave;
+            app->save.score = game.score;
+            app->save.kills = game.kills;
+            save_write(&app->save);
+            game.saved_toast = 2.5f;
+        }
         if (game_finished(&game))
             app_set_state(app, STATE_GAMEOVER);
+        else if (game.victory && game.victory_time > 3.0f)
+            app_set_state(app, STATE_VICTORY);
         break;
     case STATE_PAUSE:
         pause_update(app, dt);
         break;
     case STATE_GAMEOVER:
         gameover_update(app, &game, dt);
+        break;
+    case STATE_VICTORY:
+        victory_update(app, dt);
         break;
     default:
         break;
@@ -151,6 +183,7 @@ static void render(App *app)
     case STATE_PLAY:     game_render(app, &game); break;
     case STATE_PAUSE:    pause_render(app, &game); break;
     case STATE_GAMEOVER: gameover_render(app, &game); break;
+    case STATE_VICTORY:  victory_render(app); break;
     default: break;
     }
 
@@ -212,6 +245,7 @@ static void shutdown_app(App *app)
 {
     audio_quit();
     intro_free();
+    victory_free();
     assets_free(&app->assets);
     if (app->renderer) SDL_DestroyRenderer(app->renderer);
     if (app->window) SDL_DestroyWindow(app->window);
@@ -233,6 +267,13 @@ int main(int argc, char *argv[])
     }
 
     app.high_score = highscore_load();
+    save_load(&app.save);
+    if (app.save.era >= ERA_COUNT || app.save.pilot >= PILOTS_PER_ERA)
+        app.save.has_checkpoint = false;
+    if (app.save.has_checkpoint) {
+        app.era = app.save.era;
+        app.pilot = app.save.pilot;
+    }
     starfield_init();
     app_set_state(&app, STATE_INTRO);
 

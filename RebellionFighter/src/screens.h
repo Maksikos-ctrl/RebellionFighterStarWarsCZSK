@@ -10,6 +10,12 @@ void intro_update(App *app, float dt);
 void intro_render(App *app);
 void intro_free(void);
 
+/* Perspective story crawl, also used for the ending. */
+SDL_Texture *crawl_make(App *app, const char *text, int *h);
+void crawl_render(SDL_Renderer *r, SDL_Texture *tex, int h, float travel);
+float crawl_duration(int h);   /* seconds until the text is gone */
+#define CRAWL_SPEED 0.38f      /* units of travel per second */
+
 void menu_enter(App *app);
 void menu_update(App *app, float dt);
 void menu_render(App *app);
@@ -30,5 +36,11 @@ void pause_render(App *app, Game *g);
 void gameover_enter(App *app, int score);
 void gameover_update(App *app, Game *g, float dt);
 void gameover_render(App *app, Game *g);
+
+/* victory.c: the ending after the last boss of a war. */
+void victory_enter(App *app, const Game *g);
+void victory_update(App *app, float dt);
+void victory_render(App *app);
+void victory_free(void);
 
 #endif

@@ -121,10 +121,15 @@ typedef struct {
     int location;       /* index into era->locations */
     float jump;         /* hyperspace jump time left, 0 = not jumping */
     bool jump_swapped;  /* new location already shown during this jump */
+    bool checkpoint;    /* a new planet started: main.c saves progress */
+    float saved_toast;  /* "PROGRESS SAVED" text time left */
+    bool victory;       /* last boss destroyed: the campaign is won */
+    float victory_time; /* seconds since the victory */
 } Game;
 
 /* game.c */
-void game_reset(App *app, Game *g, const struct Era *era, const struct Pilot *pilot);
+/* start_wave is 1 for a new campaign, or the checkpoint wave when continuing. */
+void game_reset(App *app, Game *g, const struct Era *era, const struct Pilot *pilot, int start_wave);
 void game_update(App *app, Game *g, float dt);
 void game_render(App *app, Game *g);
 bool game_finished(const Game *g);

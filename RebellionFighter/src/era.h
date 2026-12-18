@@ -60,6 +60,11 @@ typedef struct Era {
     Sfx vo_boss;
     Location locations[LOCATIONS_PER_ERA];
     Pilot pilots[PILOTS_PER_ERA];
+    /* Ending after the last boss. */
+    const char *victory_line;   /* headline under VICTORY */
+    const char *hero_title;     /* on the medal screen */
+    const char *epilogue;       /* closing story crawl */
+    SDL_Color ribbon[2];        /* medal ribbon stripes */
 } Era;
 
 typedef struct {

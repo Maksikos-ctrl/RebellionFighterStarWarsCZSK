@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "input.h"
+#include "save.h"
 
 /* Logical resolution. The window can be resized; SDL scales everything. */
 #define SCREEN_W 1280
@@ -22,6 +23,7 @@ typedef enum {
     STATE_PLAY,
     STATE_PAUSE,
     STATE_GAMEOVER,
+    STATE_VICTORY,
     STATE_QUIT
 } GameState;
 
@@ -90,6 +92,8 @@ typedef struct App {
     int high_score;
     int era;          /* index into ERAS */
     int pilot;        /* index into ERAS[era].pilots */
+    SaveData save;    /* checkpoint and won wars */
+    bool resume;      /* next game starts from the checkpoint */
 } App;
 
 /* Switch state; runs the enter hook of the new state. */

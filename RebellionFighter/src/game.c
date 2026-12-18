@@ -38,13 +38,13 @@ static void enter_location(App *app, Game *g, int index)
     audio_music(index % 2 ? g->era->music_b : g->era->music_a);
 }
 
-void game_reset(App *app, Game *g, const Era *era, const Pilot *pilot)
+void game_reset(App *app, Game *g, const Era *era, const Pilot *pilot, int start_wave)
 {
     *g = (Game){0};
     g->era = era;
     g->pilot = pilot;
     player_reset(&g->player, pilot);
-    g->wave = 1;
+    g->wave = start_wave > 1 ? start_wave : 1;
     /* For testing: RF_START_WAVE=5 starts at wave 5. */
     const char *start = SDL_getenv("RF_START_WAVE");
     if (start && SDL_atoi(start) > 1)
@@ -53,6 +53,7 @@ void game_reset(App *app, Game *g, const Era *era, const Pilot *pilot)
     g->spawn_timer = 1.5f;
     particles_clear();
     enter_location(app, g, location_for_wave(g->wave));
+    g->checkpoint = true;
     audio_play(era->vo_start);
 }
 
@@ -63,7 +64,8 @@ void game_add_shake(Game *g, float amount)
 
 bool game_finished(const Game *g)
 {
-    return !g->player.alive && g->death_timer > 2.2f;
+    /* Winning beats dying: if the last boss went down, the ending plays. */
+    return !g->player.alive && g->death_timer > 2.2f && !g->victory;
 }
 
 static bool hit(float ax, float ay, float bx, float by, float r)
@@ -74,6 +76,8 @@ static bool hit(float ax, float ay, float bx, float by, float r)
 
 void game_damage_player(Game *g)
 {
+    if (g->victory)
+        return;
     Player *p = &g->player;
     if (!p->alive || p->invuln > 0)
         return;
@@ -160,6 +164,24 @@ static void kill_enemy(Game *g, Enemy *e)
     }
 }
 
+/* The last boss is gone: the rest of the enemy fleet blows up or flees. */
+static void win_campaign(Game *g)
+{
+    g->victory = true;
+    g->victory_time = 0;
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        Enemy *e = &g->enemies[i];
+        if (e->active) {
+            particles_explosion(e->x, e->y, 1.0f);
+            e->active = false;
+        }
+    }
+    for (int i = 0; i < MAX_BULLETS; i++)
+        if (!g->bullets[i].from_player)
+            g->bullets[i].active = false;
+    audio_music(MUSIC_NONE);
+}
+
 static void collisions(Game *g)
 {
     Player *p = &g->player;
@@ -224,12 +246,14 @@ static void update_jump(App *app, Game *g, float dt)
         for (int i = 0; i < MAX_BULLETS; i++)
             g->bullets[i].active = false;
         enter_location(app, g, location_for_wave(g->wave));
+        g->checkpoint = true;   /* autosave at every new planet */
         audio_play(VO_JUMP);
     }
     if (g->jump <= 0) {
         g->jump = 0;
         g->banner = 3.5f;
         g->spawn_timer = 1.0f;
+        audio_play(VO_CHECKPOINT);
     }
 }
 
@@ -254,15 +278,21 @@ void game_update(App *app, Game *g, float dt)
 
     g->spawn_timer -= edt;
     if (g->spawn_timer <= 0 && g->banner < 2.0f && g->jump <= 0 && !g->boss.active &&
-        g->player.alive) {
+        g->player.alive && !g->victory) {
         enemy_spawn(g);
         g->spawn_timer = spawn_interval(g->wave) * frand(0.7f, 1.3f);
     }
 
     bool boss_was_active = g->boss.active;
     boss_update(g, edt);
-    if (boss_was_active && !g->boss.active)
-        advance_wave(g);   /* capital ship destroyed: on to the next planet */
+    if (boss_was_active && !g->boss.active) {
+        if (g->wave >= LOCATIONS_PER_ERA * WAVES_PER_LOCATION)
+            win_campaign(g);   /* the last capital ship: the war is won */
+        else
+            advance_wave(g);   /* capital ship destroyed: on to the next planet */
+    }
+    if (g->victory) g->victory_time += dt;
+    if (g->saved_toast > 0) g->saved_toast -= dt;
     enemies_update(g, edt);
     bullets_update(g, dt, edt);
     powerups_update(g, dt);
@@ -318,6 +348,17 @@ static void render_hud(App *app, const Game *g)
 
     boss_render_bar(app, g);
     ability_render_hud(app, g);
+
+    if (g->saved_toast > 0) {
+        Uint8 a = (Uint8)(clampf(g->saved_toast, 0, 1) * 255);
+        text_draw(r, app->assets.font_small, "PROGRESS SAVED", SCREEN_W - 20, SCREEN_H - 40,
+                  (SDL_Color){120, 255, 160, a}, ALIGN_RIGHT);
+    }
+    if (g->victory) {
+        Uint8 a = (Uint8)(clampf(g->victory_time, 0, 1) * 255);
+        text_draw_glow(r, app->assets.font_big, "VICTORY!", SCREEN_W / 2, SCREEN_H / 2 - 80,
+                       (SDL_Color){255, 230, 120, a}, (SDL_Color){255, 140, 0, a}, ALIGN_CENTER);
+    }
 
     if (g->banner > 0 && g->jump <= 0) {
         Uint8 a = (Uint8)(clampf(g->banner, 0, 1) * 255);
